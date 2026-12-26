@@ -1,0 +1,6 @@
+# Personal data: never commit
+js/local-seed.js
+private/
+*.local.json
+total-battle-planner-*.json
+.DS_Store

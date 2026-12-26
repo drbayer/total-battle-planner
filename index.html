@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Total Battle planner</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <h1>Total Battle planner</h1>
+    <nav id="tabs">
+      <a href="#plan">Plan attack</a>
+      <a href="#leaders">Leaders &amp; bonuses</a>
+      <a href="#troops">Troops &amp; monsters</a>
+      <a href="#data">Data &amp; calibration</a>
+    </nav>
+    <span id="saved" class="saved" aria-live="polite"></span>
+  </div>
+</header>
+<main class="wrap" id="view"><p>Loading…</p></main>
+<footer class="wrap note">Everything you enter is saved in this browser. Use Data &amp; calibration to export a backup or move it to another browser.</footer>
+<script src="js/sim.js"></script>
+<script src="js/gamedata.js"></script>
+<script src="js/local-seed.js"></script><!-- optional, personal, gitignored -->
+<script src="js/data.js"></script>
+<script src="js/optimizer.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

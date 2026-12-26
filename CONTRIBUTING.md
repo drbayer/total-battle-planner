@@ -1,0 +1,36 @@
+# Contributing cards
+
+The shared unit and monster cards live in `js/gamedata.js`. They are game data only: no troop counts,
+leaders, bonuses or saved enemies (those stay in each player's browser).
+
+## Suggesting a card or a fix
+
+1. In the app, open **Troops & monsters**, find or add the card, and make it match your in-game card.
+2. Press **Copy card**. It copies the card as one line of JSON (never your troop count).
+3. Open an issue on this repository with that line and, ideally, a screenshot of the in-game card.
+
+## Card fields
+
+| Field | Meaning |
+|---|---|
+| `id` | Lower-case name with dashes, e.g. `spearman-iii`. Never change an existing id: saved data refers to it. |
+| `name`, `tier`, `cat` | Display name (with tier), tier in roman numerals, `guardsman` / `specialist` / `engineer` / `monster` / `mercenary`. |
+| `str`, `hp` | Per-unit strength and health from the card. |
+| `cost`, `pool` | Leadership, authority or dominance per unit, and which one. |
+| `tags` | Feature words: `melee ranged mounted flying siege scout`, race (`human beast giant elemental dragon demon undead cursed elves barbarian`) and class (`guardsman specialist engineer`). |
+| `bonus` | "Strength against" lines, e.g. `beast 180, mounted 88`. |
+| `dbl` | Chance to deal double damage, in %. |
+| `pvp` | Strength multiplier in battles against players (2 when the card says strength is doubled against players). |
+| `notes`, `src` | Free text and where the numbers came from. |
+
+Special bonus words, which enemy monsters need as tags for the bonus to apply: `epic` (epic monsters),
+`contract` (Great Hunt contract monsters), `frozen`, `forest`, `beastman`, `pumpkin`, `yokai`, `yao`,
+`swarmmounted`, `swarmmelee`, `swarmflying`, `swarmranged`.
+
+## Battle reports
+
+Battle reports are the best way to improve the simulation. A report with every strike visible, plus
+the leader's bonus screens, can become a replay test (see `test/replay_test.js`). Keep personal
+fixtures in `js/local-seed.js`, which is gitignored, unless you are happy to publish them.
+
+Run `./test/run_tests.sh` before sending a change. It needs Node.js or macOS.

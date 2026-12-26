@@ -1,0 +1,96 @@
+# Total Battle planner
+
+A local web app that recommends which troops to send against a monster squad (or other army) in
+Total Battle, and estimates the chance of winning and the expected losses.
+
+It ranks armies by **chance to win first** and **fewest expected losses second**, within the caps of the
+leaders you pick and the troops you have available.
+
+## Running it
+
+Open `index.html` in a browser (double-click it, or `open index.html`). Nothing to install.
+
+If your browser won't keep saved data for files opened from disk, serve the folder instead:
+
+```sh
+cd total-battle-planner
+python3 -m http.server 8765
+# then open http://localhost:8765
+```
+
+Data is saved per address: data saved under `file://` and under `http://localhost:8765` are separate.
+Use **Data & calibration → Export backup file / Import backup file** to move it between them.
+
+## What is shared and what stays private
+
+| In the repo (shared) | Only on your computer |
+|---|---|
+| `js/gamedata.js`: 204 troop cards from the [Total Battle wiki](https://totalbattlewiki.com/troops/) and enemy monster cards | Troop counts, leaders, caps, bonuses, dragon, boosts, saved enemies, attack plan, your card edits |
+| Code, tests, docs | Browser storage, exported backups (keep them in `private/`), `js/local-seed.js` |
+
+`.gitignore` excludes `js/local-seed.js`, `private/` and exported backup files.
+
+**Personal seed (optional):** `js/local-seed.js` pre-fills a browser that has no saved data yet. That covers
+a new browser, a different address, or after **Reset**. It also lets `./test/run_tests.sh` replay your own
+battle reports. See `js/local-seed.example.js` for the format. Without it, the app starts empty and the replay
+tests are skipped.
+
+When `js/gamedata.js` gains cards, they appear in your list automatically. Shared cards you haven't edited
+follow updates; cards you edited keep your values (marked *changed*, with **Undo my changes**).
+
+## Using it
+
+1. **Leaders & bonuses**: enter each hero and captain once: leadership, authority and dominance caps,
+   plus equipment, star level and feature bonuses. Enter your dragon's bonuses, your account-wide bonuses
+   (hero talents, Hall of Fame, research) and any temporary boosts (VIP, boost items).
+2. **Troops & monsters**: the shared cards are already there. Check the ones you use against your in-game
+   cards (edit any that differ), and add enemy monster cards as you meet new monsters.
+3. **Plan attack**: tick the leader(s), dragon and active boosts. Set the enemy squads, or load a saved
+   enemy. Enter how many of each troop you have; tick *Show every troop type* to add ones not listed yet.
+   Then press **Recommend an army**.
+   - Search effort: *Quick* (under a second), *Normal* (a few seconds), *Thorough* (tens of seconds).
+     For close fights use Thorough.
+   - You can edit the recommended numbers and press **Simulate my edits** to check your own variation.
+
+Everything is saved in the browser automatically (localStorage key `tb-planner-v1`).
+
+## How the simulation works
+
+Fitted to two real battle reports, which replay strike for strike (`./test/run_tests.sh`):
+
+- **Damage** = alive units × card strength × (strength multiplier + matching "strength against" %);
+  doubled on a double-damage proc.
+- **Bonuses add up**: multiplier = 1 + (sum of every applicable bonus %) ÷ 100. Leader equipment, stars
+  and features apply only when that leader leads; hero talents and Hall of Fame apply to every attack.
+- **Damage is capped** at the target squad's remaining health; nothing spills over to other squads.
+- **Only whole units die**; leftover damage stays on the squad.
+- **Turn order**: sides alternate; each side strikes with its strongest squad that hasn't struck this
+  round. Equal initiative means a coin flip for round 1.
+- **Targeting**: each squad hits the enemy squad it can deal the most damage to (bonus included,
+  capped by that squad's health); ties go to the enemy squad that threatens it most.
+
+The optimizer starts from "send as much as the caps allow", then does a local search (add, remove,
+swap) scoring each candidate on a fixed set of battle scenarios with the same luck, and finally re-checks
+the best candidates with hundreds to thousands of simulated battles.
+
+## Not yet verified
+
+Walls and sieges, flying units, monster special abilities, battles against players (enemy bonuses aren't
+modelled; "strength doubled against players" is applied as ×2 to strength), several captains together
+(caps and bonuses are assumed to add), and unequal initiative. Wiki cards for tiers above III haven't been
+checked against in-game cards. Mounted guardsmen above tier III are given the 5% double-damage chance seen
+on the Rider I–III cards, which the wiki doesn't list.
+Each new battle report is a chance to check these: the **Check a battle report** tool on the Data tab
+compares a report's numbers with the planner's predictions.
+
+## Files
+
+- `index.html`, `css/style.css`: page
+- `js/sim.js`: combat engine and bonus math
+- `js/optimizer.js`: army search
+- `js/gamedata.js`: shared troop and monster cards (see CONTRIBUTING.md)
+- `js/data.js`: starting state, loading and upgrading saved data
+- `js/local-seed.example.js`: format of the optional personal `js/local-seed.js`
+- `js/app.js`: page logic and saving
+- `test/replay_test.js`, `test/run_tests.sh`: card checks, data-upgrade test, optimizer smoke tests, and
+  battle-report replays (when a personal seed is present)
