@@ -35,13 +35,27 @@ a new browser, a different address, or after **Reset**. It also lets `./test/run
 battle reports. See `js/local-seed.example.js` for the format. Without it, the app starts empty and the replay
 tests are skipped.
 
+**Keeping your data safe:** the first time you change something, the app asks the browser to keep its
+storage for good. Chrome, Edge and Safari decide on their own; Firefox may ask you. The Data tab shows the
+answer. Browsers can still clear storage, and Safari clears sites you haven't visited for 7 days. So when you
+have changes that aren't in a backup and your last export is a week old (or you've never exported), every tab
+shows a reminder with an **Export backup now** button.
+
 When `js/gamedata.js` gains cards, they appear in your list automatically. Shared cards you haven't edited
 follow updates; cards you edited keep your values (marked *changed*, with **Undo my changes**).
 
+## Hosting
+
+Pushes to `main` deploy to https://totalbattle.eternalstench.net (also https://tb.eternalstench.net) through
+`.github/workflows/deploy.yml`. The workflow runs the tests, copies only the served files, syncs them to the
+`totalbattle.eternalstench.net` S3 bucket and invalidates the CloudFront cache. It needs three repository secrets:
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (for the dedicated deploy user) and `CLOUDFRONT_DISTRIBUTION_ID`.
+
 ## Using it
 
-1. **Leaders & bonuses**: enter each hero and captain once: leadership, authority and dominance caps,
-   plus equipment, star level and feature bonuses. Enter your dragon's bonuses, your account-wide bonuses
+1. **Leaders, dragon & bonuses**: enter each hero and captain once: leadership, authority and dominance caps,
+   plus equipment, star level and feature bonuses. Enter your dragon's army strength and health bonuses (also against players) and what it adds to leadership,
+   authority and dominance; then your account-wide bonuses
    (hero talents, Hall of Fame, research) and any temporary boosts (VIP, boost items).
 2. **Troops & monsters**: the shared cards are already there. Check the ones you use against your in-game
    cards (edit any that differ), and add enemy monster cards as you meet new monsters.
@@ -85,7 +99,7 @@ compares a report's numbers with the planner's predictions.
 
 ## Files
 
-- `index.html`, `css/style.css`: page
+- `index.html`, `css/style.css`, `favicon.ico`, `404.html`, `403.html`: page
 - `js/sim.js`: combat engine and bonus math
 - `js/optimizer.js`: army search
 - `js/gamedata.js`: shared troop and monster cards (see CONTRIBUTING.md)

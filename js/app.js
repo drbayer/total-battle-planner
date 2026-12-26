@@ -34,18 +34,61 @@
   }
   function searchText(c) { return [c.name, c.tier, c.cat, c.tags, c.pool].join(" ").toLowerCase(); }
   var saveTimer = null;
-  function save() {
+  function save(opts) {
+    if (!(opts && opts.restored)) state.changedAt = Date.now();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       var el = $("saved");
       try {
         localStorage.setItem(KEY, JSON.stringify(state));
         el.textContent = "Saved"; el.className = "saved";
+        if (persist.status === "unknown") askPersist(false);
       } catch (e) {
         el.textContent = "Not saved: this browser blocked storage. Export a backup."; el.className = "saved err";
       }
     }, 250);
   }
+  /* Ask the browser not to clear this site's storage. Chrome, Edge and Safari decide silently; Firefox may ask the user. */
+  var persist = { status: "unknown" };   // unknown | asking | kept | not-kept | unsupported
+  function askPersist(fromButton) {
+    var st = navigator.storage;
+    if (!st || !st.persist) { persist.status = "unsupported"; return; }
+    persist.status = "asking";
+    st.persist().then(function (ok) { persist.status = ok ? "kept" : "not-kept"; }, function () { persist.status = "unsupported"; })
+      .then(function () { if (fromButton || current() === "data") render(); });
+  }
+  if (navigator.storage && navigator.storage.persisted) {
+    navigator.storage.persisted().then(function (ok) { if (ok) persist.status = "kept"; }, function () {});
+  }
+  function persistText() {
+    switch (persist.status) {
+      case "kept": return "This browser has agreed to keep your data, so it won't be cleared to free up space. Clearing site data yourself still deletes it.";
+      case "not-kept": return "This browser hasn't agreed to keep your data for good: it may clear it when space runs low, and Safari clears sites you haven't visited for 7 days. Export backups now and then.";
+      case "unsupported": return "This browser can't promise to keep your data (common when the page is opened as a file). Export backups now and then.";
+      default: return "";
+    }
+  }
+
+  /* Backup reminder: shown when there are changes that aren't in an export and the last export is a week old, or there's never been one. */
+  var BACKUP_DAYS = 7, reminderHidden = false;
+  function backupAge() { return state.lastExport ? Math.floor((Date.now() - state.lastExport) / 86400000) : null; }
+  function needsBackup() {
+    if (!state.changedAt || (state.lastExport && state.changedAt <= state.lastExport)) return false;
+    var d = backupAge();
+    return d === null || d >= BACKUP_DAYS;
+  }
+  function backupLine() {
+    var d = backupAge();
+    if (d === null) return "You haven't exported a backup yet.";
+    return "Last backup exported " + (d === 0 ? "today" : d === 1 ? "yesterday" : d + " days ago") + (state.changedAt > state.lastExport ? ", and you've made changes since." : ", and nothing has changed since.");
+  }
+  function reminderBanner() {
+    if (reminderHidden || current() === "data" || !needsBackup()) return "";
+    return '<div class="banner row" style="margin-top:0;align-items:center"><span style="flex:1 1 260px">' + esc(backupLine()) +
+      " Your data lives only in this browser; a backup file protects it if the browser clears it.</span>" +
+      '<button data-act="export">Export backup now</button><button class="x" data-act="hide-reminder">Not now</button></div>';
+  }
+
   function newId(prefix) { state.nextId = (state.nextId || 100) + 1; return prefix + state.nextId; }
   function getPath(path) { return path.split(".").reduce(function (o, k) { return o == null ? o : o[k]; }, state); }
   function setPath(path, v) {
@@ -96,7 +139,7 @@
   function render() {
     var v = current();
     document.querySelectorAll("#tabs a").forEach(function (a) { a.classList.toggle("on", a.getAttribute("href") === "#" + v); });
-    $("view").innerHTML = VIEWS[v]();
+    $("view").innerHTML = reminderBanner() + VIEWS[v]();
     if (v === "plan") { updateDerived(); renderResults(); }
     if (v === "data") updateCal();
     Object.keys(filters).forEach(applyFilter);
@@ -108,7 +151,7 @@
       var on = p.leaderIds.indexOf(l.id) >= 0;
       return '<label class="chk"><input type="checkbox" id="lead-' + esc(l.id) + '" data-act="toggle-leader" data-id="' + esc(l.id) + '"' + (on ? " checked" : "") + "> " +
         esc(l.name) + " <small>" + (l.kind === "hero" ? "Hero" : "Captain") + " · " + fmt(l.caps.leadership) + " / " + fmt(l.caps.authority) + " / " + fmt(l.caps.dominance) + "</small></label>";
-    }).join("") || '<p class="note">No leaders yet. Add them on the Leaders &amp; bonuses tab.</p>';
+    }).join("") || '<p class="note">No leaders yet. Add them on the Leaders, dragon &amp; bonuses tab.</p>';
     var temps = state.temps.map(function (t) {
       return '<label class="chk"><input type="checkbox" id="temp-' + esc(t.id) + '" data-act="toggle-temp" data-id="' + esc(t.id) + '"' + (p.tempIds.indexOf(t.id) >= 0 ? " checked" : "") + "> " + esc(t.name) + "</label>";
     }).join("");
@@ -128,7 +171,7 @@
     }).join("");
     return '<div class="grid2"><div class="card"><h2>Who leads</h2><div class="checks">' + leaders + "</div>" +
       '<p class="note">Usually one leader. Tick several only when sending more than one captain: their caps and bonuses are added together, which hasn\'t been checked against a report yet.</p>' +
-      '<h3>Also with this attack</h3><div class="checks"><label class="chk"><input type="checkbox" id="f-plan-dragon" data-bind="plan.dragon" data-bool="1"' + (p.dragon ? " checked" : "") + "> " + esc(state.dragon.name || "Dragon") + " <small>bonuses only, doesn't fight</small></label>" + temps + "</div>" +
+      '<h3>Also with this attack</h3><div class="checks"><label class="chk"><input type="checkbox" id="f-plan-dragon" data-bind="plan.dragon" data-bool="1"' + (p.dragon ? " checked" : "") + "> " + esc(state.dragon.name || "Dragon") + " <small>bonuses and caps, doesn't fight · <a href=\"#leaders\">edit</a></small></label>" + temps + "</div>" +
       '<div class="caps" id="capsBox"></div></div>' +
       '<div class="card"><h2>Enemy</h2><div class="row" style="margin-top:0"><select id="presetSel" aria-label="Saved enemies">' + presets + "</select></div>" +
       '<div class="scroll"><table class="stack"><thead><tr><th>Monster</th><th>Count</th><th></th></tr></thead><tbody>' + (enemyRows || '<tr><td colspan="3" class="note">No enemy squads yet.</td></tr>') + "</tbody></table></div>" +
@@ -139,7 +182,7 @@
       '<p class="note">New monster? Add its card on the Troops &amp; monsters tab first.</p></div></div>' +
       '<div class="card"><h2>Your troops <small id="troopSum"></small></h2>' +
       '<div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="f-plan-showAll" data-bind="plan.showAll" data-bool="1" data-rerender="1"' + (p.showAll ? " checked" : "") + "> Show every troop type (" + state.troops.length + "), not just the " + owned + " you have</label>" +
-      (p.showAll ? filterBox("planTroops", "Filter, e.g. spearman, mercenary, VII") : "") + "</div>" +
+      filterBox("planTroops", "Filter, e.g. spearman, mercenary, VII") + "</div>" +
       '<div class="scroll"><table class="stack" id="planTroops"><thead><tr><th>Troop</th><th>Available</th><th>Use</th><th>Str ×</th><th>HP ×</th><th>Double %</th></tr></thead><tbody>' +
       (troopRows || '<tr><td colspan="6" class="note">Tick "Show every troop type" and enter how many of each you have.</td></tr>') +
       '</tbody></table></div><p class="note">Enter how many of each troop you have now; these counts stay in this browser and are never shared. Str × and HP × are the total multipliers from the leaders and boosts ticked above. Card stats live on the Troops &amp; monsters tab.</p></div>' +
@@ -165,7 +208,7 @@
     });
     var box = $("capsBox");
     if (box) box.innerHTML = TB.POOLS.map(function (p) {
-      return "<div><b>" + fmt(caps[p[0]]) + "</b><span>" + p[1] + " cap · " + fmt(used[p[0]]) + " available</span></div>";
+      return "<div><b>" + fmt(caps[p[0]]) + "</b><span>" + p[1] + " cap" + (state.plan.dragon ? " with dragon" : "") + " · " + fmt(used[p[0]]) + " available</span></div>";
     }).join("");
     var ts = $("troopSum");
     if (ts) ts.textContent = fmt(state.troops.reduce(function (a, t) { return a + (state.plan.exclude[t.id] ? 0 : count(t.id)); }, 0)) + " troops available";
@@ -238,9 +281,14 @@
       var b = "temps." + i;
       return '<div class="card"><div class="row" style="margin-top:0"><div style="flex:1 1 220px">' + inp(b + ".name", "", "text", "Boost name") + "</div>" + delBtn(b, "Remove boost", true) + "</div>" + bonusTable(b + ".bonuses") + "</div>";
     }).join("");
-    return "<h2>Leaders</h2>" + leaders + '<div class="row" style="margin-bottom:24px"><button data-act="add-leader" data-kind="captain">Add captain</button><button data-act="add-leader" data-kind="hero">Add hero</button></div>' +
-      '<div class="card"><h2>Dragon</h2><div class="row" style="margin-top:0"><div style="flex:1 1 220px">' + inp("dragon.name", "", "text", "Dragon name") + "</div></div>" +
-      '<p class="note">Applies when you tick the dragon on the Plan attack tab. Its bonuses usually cover the whole army.</p>' + bonusTable("dragon.bonuses") + "</div>" +
+    var pct = function (k, label) { return "<label>" + label + " (%)" + inp("dragon." + k, "", "number", label) + "</label>"; };
+    var dragon = '<div class="card" id="dragonCard"><h2>Dragon</h2><div class="row" style="margin-top:0"><div style="flex:1 1 220px">' + inp("dragon.name", "", "text", "Dragon name") + "</div></div>" +
+      '<p class="note">Applies when you tick the dragon on the Plan attack tab. It adds to the army\'s bonuses and to the leaders\' caps, but doesn\'t fight. Copy the values from the dragon\'s screen; leave a field at 0 if it doesn\'t give that bonus.</p>' +
+      "<h3>Army bonuses</h3>" + '<div class="capsin">' + pct("str", "Army strength") + pct("hp", "Army health") + pct("strP", "Strength against players") + pct("hpP", "Health against players") + "</div>" +
+      "<h3>Adds to the leaders' caps</h3>" + '<div class="capsin">' + TB.POOLS.map(function (p) { return "<label>" + p[1] + inp("dragon.caps." + p[0], "", "number", p[1] + " from the dragon") + "</label>"; }).join("") +
+      "<label>Shown on the dragon as" + sel("dragon.capsUnit", [["points", "Points (e.g. +500)"], ["percent", "Percent (e.g. +5%)"]], "Cap bonus unit") + "</label></div>" +
+      "<h3>Other dragon bonuses</h3><p class=\"note\">Anything more specific, such as strength for one troop type.</p>" + bonusTable("dragon.bonuses") + "</div>";
+    return dragon + "<h2>Leaders</h2>" + leaders + '<div class="row" style="margin-bottom:24px"><button data-act="add-leader" data-kind="captain">Add captain</button><button data-act="add-leader" data-kind="hero">Add hero</button></div>' +
       '<div class="card"><h2>Account-wide bonuses</h2><p class="note">Apply to every attack whoever leads: hero talents, Hall of Fame, research. The "Research etc. (measured)" rows were worked out from your two battle reports and cover anything not listed on the hero screens.</p>' + bonusTable("account") + "</div>" +
       "<h2>Temporary boosts</h2><p class=\"note\">VIP, boost items, buffs. Tick the active ones per attack on the Plan attack tab.</p>" + temps +
       '<div class="row"><button data-act="add-temp">Add temporary boost</button></div>';
@@ -301,6 +349,8 @@
     return '<div class="grid2"><div class="card"><h2>Backup</h2><p>Your leaders, bonuses, troop counts, saved enemies and card changes are saved in this browser automatically. They never go into the shared project files. Export a file to keep a copy or to move to another browser.</p>' +
       '<p class="note">Keep backups out of the repo: the <code>private/</code> folder is ignored by git. To pre-fill a fresh browser, put your data in <code>js/local-seed.js</code> (also ignored; see <code>js/local-seed.example.js</code>).</p>' +
       '<div class="row"><button data-act="export">Export backup file</button><label class="chk" style="cursor:pointer">Import backup file <input type="file" id="importFile" accept=".json,application/json" style="width:auto;min-height:0"></label></div>' +
+      '<p class="note"><b>' + esc(backupLine()) + "</b> " + esc(persistText()) + "</p>" +
+      (persist.status === "not-kept" || persist.status === "unknown" ? '<div class="row"><button data-act="ask-persist">Ask the browser to keep my data</button></div>' : "") +
       '<div class="row"><button class="x" data-act="reset">Reset everything to the starting data</button></div><div id="dataMsg"></div></div>' +
       '<div class="card"><h2>Check a battle report</h2><p class="note">Compares what a report shows with what the planner predicts for the leaders and boosts ticked on the Plan attack tab. A gap means a bonus is missing or out of date.</p>' +
       '<div class="calc"><label>Troop<select id="cal-troop">' + opts(tOpts, 0) + "</select></label>" +
@@ -368,7 +418,9 @@
       case "cancel": if (running) running.cancel = true; return;
       case "resim": resim(); return;
       case "use-alt": var f = lastResult.r.finalists[Number(btn.dataset.k)]; lastResult.current = { x: f.x.slice(), stats: f.stats, label: Number(btn.dataset.k) === 0 ? "" : f.label || "Option " + (Number(btn.dataset.k) + 1) }; renderResults(); return;
-      case "export": exportData(); return;
+      case "export": exportData(); render(); return;
+      case "hide-reminder": reminderHidden = true; render(); return;
+      case "ask-persist": askPersist(true); return;
       case "close-copy": $("copyBox").innerHTML = ""; return;
       case "reset":
         if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = "Click again: this erases everything you entered"; return; }
@@ -434,6 +486,8 @@
   }
 
   function exportData() {
+    state.lastExport = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* the Saved indicator reports storage trouble */ }
     var blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     var a = document.createElement("a"), d = new Date();
     a.href = URL.createObjectURL(blob);
@@ -447,7 +501,7 @@
       try {
         var s = JSON.parse(rd.result);
         if (!s || !(s.version === 1 || s.version === TB.STATE_VERSION) || !Array.isArray(s.troops)) throw new Error("not a planner backup");
-        state = TB.migrateState(s); lastResult = null; save(); render();
+        state = TB.migrateState(s); lastResult = null; save({ restored: true }); render();
         $("dataMsg").innerHTML = '<p class="note">Imported.</p>';
       } catch (e) { $("dataMsg").innerHTML = '<div class="error">Couldn\'t import that file: ' + esc(e.message) + "</div>"; }
     };

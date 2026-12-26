@@ -1,0 +1,60 @@
+name: Deploy to AWS S3
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  S3_BUCKET: totalbattle.eternalstench.net
+  CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Run tests
+      run: node test/replay_test.js
+
+    # Only the files the page serves; tests, docs and the seed example stay out of the bucket.
+    - name: Collect site files
+      run: |
+        mkdir -p _site/js
+        cp index.html 404.html 403.html favicon.ico _site/
+        cp -R css _site/
+        cp js/sim.js js/gamedata.js js/data.js js/optimizer.js js/app.js _site/js/
+        # index.html loads an optional personal seed; serve an empty one so the request doesn't 404.
+        echo '/* No personal seed on the hosted site: each visitor'"'"'s data stays in their own browser. */' > _site/js/local-seed.js
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: us-east-1
+
+    - name: Deploy to S3
+      run: |
+        aws s3 sync _site/ s3://${{ env.S3_BUCKET }} --delete --cache-control "public, max-age=300"
+
+    - name: Invalidate CloudFront cache
+      run: |
+        aws cloudfront create-invalidation \
+          --distribution-id ${{ env.CLOUDFRONT_DISTRIBUTION_ID }} \
+          --paths "/*"
+
+    - name: Deploy status
+      run: |
+        echo "✅ Site deployed to https://${{ env.S3_BUCKET }} (also https://tb.eternalstench.net)"
+        echo "🔄 CloudFront cache invalidated"

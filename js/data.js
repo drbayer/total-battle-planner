@@ -9,12 +9,15 @@ var TB = typeof TB !== "undefined" ? TB : {};
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
   function game() { return TB.GAME || { troops: [], monsters: [] }; }
 
+  function dragonDefaults() {
+    return { name: "Dragon", str: 0, hp: 0, strP: 0, hpP: 0, caps: { leadership: 0, authority: 0, dominance: 0 }, capsUnit: "points", bonuses: [] };
+  }
   function publicState() {
     return {
       version: VERSION,
       account: [],
       leaders: [{ id: "L1", name: "My hero", kind: "hero", caps: { leadership: 0, authority: 0, dominance: 0 }, bonuses: [] }],
-      dragon: { name: "Dragon", bonuses: [] },
+      dragon: dragonDefaults(),
       temps: [],
       troops: [], monsters: [],          // filled from the shared cards by syncCatalog
       counts: {},                        // troop id -> how many you have
@@ -51,7 +54,8 @@ var TB = typeof TB !== "undefined" ? TB : {};
   TB.defaultState = function () {
     var s = publicState(), seed = TB.LOCAL_SEED;
     if (seed) {
-      ["account", "leaders", "dragon", "temps", "counts", "targets", "nextId"].forEach(function (k) { if (seed[k] !== undefined) s[k] = copy(seed[k]); });
+      ["account", "leaders", "temps", "counts", "targets", "nextId"].forEach(function (k) { if (seed[k] !== undefined) s[k] = copy(seed[k]); });
+      if (seed.dragon) { var sd = copy(seed.dragon); s.dragon = Object.assign(dragonDefaults(), sd, { caps: Object.assign(dragonDefaults().caps, sd.caps || {}) }); }
       if (seed.plan) Object.assign(s.plan, copy(seed.plan));
       ["troops", "monsters"].forEach(function (k) { (seed[k] || []).forEach(function (c) { s[k].push(copy(c)); }); });
     }
@@ -97,6 +101,9 @@ var TB = typeof TB !== "undefined" ? TB : {};
     var d = publicState();
     Object.keys(d).forEach(function (k) { if (!(k in s)) s[k] = d[k]; });
     Object.keys(d.plan).forEach(function (k) { if (!(k in s.plan)) s.plan[k] = d.plan[k]; });
+    var dd = dragonDefaults();
+    Object.keys(dd).forEach(function (k) { if (!(k in s.dragon)) s.dragon[k] = dd[k]; });
+    Object.keys(dd.caps).forEach(function (k) { if (!(k in s.dragon.caps)) s.dragon.caps[k] = 0; });
     if (!s.deleted.troops) s.deleted.troops = {};
     if (!s.deleted.monsters) s.deleted.monsters = {};
     return TB.syncCatalog(s);

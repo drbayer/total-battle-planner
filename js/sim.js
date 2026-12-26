@@ -73,7 +73,12 @@ var TB = typeof TB !== "undefined" ? TB : {};
     function add(src, arr) { (arr || []).forEach(function (b) { list.push(Object.assign({ src: src }, b)); }); }
     add("Account", state.account);
     (state.leaders || []).forEach(function (l) { if (plan.leaderIds.indexOf(l.id) >= 0) add(l.name, l.bonuses); });
-    if (plan.dragon && state.dragon) add(state.dragon.name || "Dragon", state.dragon.bonuses);
+    if (plan.dragon && state.dragon) {
+      var dr = state.dragon, nm = dr.name || "Dragon";
+      add(nm, ["str", "hp", "strP", "hpP"].filter(function (k) { return Number(dr[k]); })
+        .map(function (k) { return { label: nm, target: "army", stat: k, value: Number(dr[k]) }; }));
+      add(nm, dr.bonuses);
+    }
     (state.temps || []).forEach(function (t) { if (plan.tempIds.indexOf(t.id) >= 0) add(t.name, t.bonuses); });
     return list;
   };
@@ -86,6 +91,13 @@ var TB = typeof TB !== "undefined" ? TB : {};
       caps.authority += Number(l.caps.authority) || 0;
       caps.dominance += Number(l.caps.dominance) || 0;
     });
+    var dr = state.dragon;
+    if (plan.dragon && dr && dr.caps) {
+      Object.keys(caps).forEach(function (k) {
+        var v = Number(dr.caps[k]) || 0;
+        caps[k] = dr.capsUnit === "percent" ? Math.floor(caps[k] * (1 + v / 100)) : caps[k] + v;
+      });
+    }
     return caps;
   };
 
