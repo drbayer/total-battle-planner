@@ -7,7 +7,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
   "use strict";
   var VERSION = 2;
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
-  function game() { return TB.GAME || { troops: [], monsters: [] }; }
+  function game() { var g = TB.GAME || {}; return { troops: g.troops || [], monsters: g.monsters || [], targets: g.squads || [] }; }
 
   function dragonDefaults() {
     return { name: "Dragon", str: 0, hp: 0, strP: 0, hpP: 0, caps: { leadership: 0, authority: 0, dominance: 0 }, capsUnit: "points", bonuses: [] };
@@ -21,7 +21,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
       temps: [],
       troops: [], monsters: [],          // filled from the shared cards by syncCatalog
       counts: {},                        // troop id -> how many you have
-      deleted: { troops: {}, monsters: {} },
+      deleted: { troops: {}, monsters: {}, targets: {} },
       targets: [],
       plan: {
         leaderIds: ["L1"], dragon: false, tempIds: [], battle: "monster", first: "coin",
@@ -31,11 +31,14 @@ var TB = typeof TB !== "undefined" ? TB : {};
     };
   }
 
-  /* Adds shared cards the state doesn't have yet and refreshes shared cards the user hasn't edited.
-   * Shared cards keep the shared order; cards the user added come after them. */
+  /* Adds shared cards and monster squads (js/gamedata.js "squads", kept in state.targets) the state doesn't have yet,
+   * and refreshes shared ones the user hasn't edited. Shared ones keep the shared order; the user's own come after.
+   * When something the user added gets published, the user's copy (same name, own id) is replaced by the shared one
+   * and references to it are updated, so it doesn't appear twice. */
   TB.syncCatalog = function (s) {
-    ["troops", "monsters"].forEach(function (kind) {
+    ["troops", "monsters", "targets"].forEach(function (kind) {
       var mine = {}, gone = (s.deleted && s.deleted[kind]) || {};
+      adoptPublished(s, kind);
       (s[kind] || []).forEach(function (c) { mine[c.id] = c; });
       var shared = {}, out = [];
       game()[kind].forEach(function (c) {
@@ -49,6 +52,23 @@ var TB = typeof TB !== "undefined" ? TB : {};
     });
     return s;
   };
+  function adoptPublished(s, kind) {
+    var ids = {}; (s[kind] || []).forEach(function (c) { ids[c.id] = true; });
+    game()[kind].forEach(function (g) {
+      if (ids[g.id]) return;
+      var key = String(g.name).toLowerCase();
+      (s[kind] || []).forEach(function (c) {
+        if (TB.sharedCard(kind, c.id) || String(c.name).toLowerCase() !== key) return;
+        var old = c.id; c.id = g.id; ids[g.id] = true;
+        if (kind === "troops") { if (old in s.counts) { s.counts[g.id] = s.counts[old]; delete s.counts[old]; } if (s.plan.exclude[old]) { s.plan.exclude[g.id] = true; delete s.plan.exclude[old]; } }
+        if (kind === "monsters") {
+          [s.plan.enemy].concat((s.targets || []).map(function (t) { return t.squads; })).forEach(function (list) {
+            list.forEach(function (q) { if (q.monsterId === old) q.monsterId = g.id; });
+          });
+        }
+      });
+    });
+  }
   TB.sharedCard = function (kind, id) { return game()[kind].filter(function (c) { return c.id === id; })[0]; };
 
   TB.defaultState = function () {
@@ -106,6 +126,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
     Object.keys(dd.caps).forEach(function (k) { if (!(k in s.dragon.caps)) s.dragon.caps[k] = 0; });
     if (!s.deleted.troops) s.deleted.troops = {};
     if (!s.deleted.monsters) s.deleted.monsters = {};
+    if (!s.deleted.targets) s.deleted.targets = {};
     return TB.syncCatalog(s);
   };
   TB.STATE_VERSION = VERSION;

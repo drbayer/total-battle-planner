@@ -4,12 +4,13 @@
  * Spearman/Archer/Rider I-III, Swordsman I, Catapult I-II, Water Elemental III and Epic Monster Hunter VI.
  * Fields: str/hp per unit; cost in the pool's points; tags = feature words; bonus = "strength against" lines;
  * dbl = double damage chance %; pvp = strength multiplier in battles against players.
+ * Monster squads ("squads") are saved enemies anyone can load; add them with tools/merge_gamedata.py.
  * Special bonus words: epic, contract (Great Hunt contract monsters), frozen, forest, beastman, pumpkin,
  * yokai, yao, swarmmounted, swarmmelee, swarmflying, swarmranged. Give enemy monsters the same words as tags. */
 var TB = typeof TB !== "undefined" ? TB : {};
 TB.GAME = {
-  updated: "2026-12-26",
-  troops: [
+  "updated": "2026-12-26",
+  "troops": [
     {"id": "spearman-i", "name": "Spearman I", "tier": "I", "cat": "guardsman", "str": 50, "hp": 150, "cost": 1, "pool": "leadership", "tags": "melee human guardsman", "bonus": "beast 80, mounted 39", "dbl": 0, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/guardsmen/"},
     {"id": "archer-i", "name": "Archer I", "tier": "I", "cat": "guardsman", "str": 50, "hp": 150, "cost": 1, "pool": "leadership", "tags": "ranged human guardsman", "bonus": "melee 52, flying 67", "dbl": 0, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/guardsmen/"},
     {"id": "rider-i", "name": "Rider I", "tier": "I", "cat": "guardsman", "str": 100, "hp": 300, "cost": 2, "pool": "leadership", "tags": "mounted human guardsman", "bonus": "siege 54, ranged 65", "dbl": 5, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/guardsmen/"},
@@ -215,9 +216,29 @@ TB.GAME = {
     {"id": "grim-stalker-leader-ix", "name": "Grim Stalker Leader IX", "tier": "IX", "cat": "mercenary", "str": 10600, "hp": 31800, "cost": 1, "pool": "authority", "tags": "ranged guardsman", "bonus": "swarmranged 4000", "dbl": 0, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/mercenaries/"},
     {"id": "grace-ix", "name": "Grace IX", "tier": "IX", "cat": "mercenary", "str": 5510, "hp": 16530, "cost": 5, "pool": "authority", "tags": "scout human specialist", "bonus": "", "dbl": 0, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/mercenaries/"}
   ],
-  monsters: [
+  "monsters": [
+    {"id": "banshee-i", "name": "Banshee I", "str": 100, "hp": 300, "tags": "ranged undead", "bonus": "melee 45", "dbl": 0, "src": "in-game card"},
+    {"id": "cerberus", "name": "Cerberus", "str": 17000, "hp": 51000, "tags": "melee beast demon", "bonus": "elementals 50, ranged 65", "dbl": 0, "src": "in-game card"},
+    {"id": "druid", "name": "Druid", "str": 900, "hp": 2700, "tags": "ranged elves", "bonus": "melee 25", "dbl": 0, "src": "in-game card"},
+    {"id": "dwarf", "name": "Dwarf", "str": 28, "hp": 84, "tags": "melee elves", "bonus": "mounted 10", "dbl": 0, "src": "in-game card"},
+    {"id": "fiend", "name": "Fiend", "str": 28, "hp": 84, "tags": "melee demon", "bonus": "mounted 15", "dbl": 0, "src": "in-game card"},
     {"id": "ghoul", "name": "Ghoul", "str": 28, "hp": 84, "tags": "melee beast undead", "bonus": "mounted 10", "dbl": 0, "src": "in-game card"},
+    {"id": "magog", "name": "Magog", "str": 50, "hp": 150, "tags": "ranged demon", "bonus": "melee 30", "dbl": 0, "src": "in-game card"},
+    {"id": "skeleton", "name": "Skeleton", "str": 56, "hp": 168, "tags": "melee cursed", "bonus": "mounted 15", "dbl": 0, "src": "in-game card"},
+    {"id": "wolf-rider", "name": "Wolf Rider", "str": 150, "hp": 450, "tags": "mounted barbarian", "bonus": "ranged 60, siege 40", "dbl": 0, "src": "in-game card"},
+    {"id": "axe-thrower-ii", "name": "Axe Thrower II", "str": 360, "hp": 1080, "tags": "ranged barbarian", "bonus": "flying 50, melee 45", "dbl": 0, "src": "in-game card"},
+    {"id": "horned-demon-ii", "name": "Horned Demon II", "str": 720, "hp": 2160, "tags": "melee demon", "bonus": "mounted 40", "dbl": 0, "src": "in-game card"},
+    {"id": "jaguar-rider-ii", "name": "Jaguar Rider II", "str": 270, "hp": 810, "tags": "mounted cursed", "bonus": "ranged 30", "dbl": 0, "src": "in-game card"},
     {"id": "necromancer-ii", "name": "Necromancer II", "str": 720, "hp": 2160, "tags": "ranged undead", "bonus": "melee 50", "dbl": 0, "src": "in-game card"},
-    {"id": "dark-rider-iv", "name": "Dark Rider IV", "str": 5800, "hp": 17400, "tags": "mounted undead", "bonus": "ranged 50", "dbl": 0, "src": "in-game card"}
+    {"id": "dark-rider-iv", "name": "Dark Rider IV", "str": 5800, "hp": 17400, "tags": "mounted undead", "bonus": "ranged 50", "dbl": 0, "src": "in-game card"},
+    {"id": "vampire-iv", "name": "Vampire IV", "str": 9900, "hp": 29700, "tags": "flying beast cursed", "bonus": "elementals 40, melee 60", "dbl": 0, "src": "in-game card"}
+  ],
+  "squads": [
+    {"id": "common-barbarian-17", "name": "Common Barbarian 17", "squads": [{"monsterId": "wolf-rider", "count": 2700}, {"monsterId": "axe-thrower-ii", "count": 2700}]},
+    {"id": "common-elf-18", "name": "Common Elf 18", "squads": [{"monsterId": "dwarf", "count": 20000}, {"monsterId": "druid", "count": 1500}]},
+    {"id": "rare-cursed-14", "name": "Rare Cursed 14", "squads": [{"monsterId": "skeleton", "count": 7600}, {"monsterId": "vampire-iv", "count": 57}, {"monsterId": "jaguar-rider-ii", "count": 1600}]},
+    {"id": "rare-infernal-15", "name": "Rare Infernal 15", "squads": [{"monsterId": "fiend", "count": 23000}, {"monsterId": "horned-demon-ii", "count": 880}, {"monsterId": "cerberus", "count": 50}]},
+    {"id": "rare-undead-13", "name": "Rare Undead 13", "squads": [{"monsterId": "ghoul", "count": 10000}, {"monsterId": "necromancer-ii", "count": 390}, {"monsterId": "dark-rider-iv", "count": 65}]},
+    {"id": "rare-undead-16", "name": "Rare Undead 16", "squads": [{"monsterId": "banshee-i", "count": 7100}, {"monsterId": "necromancer-ii", "count": 990}, {"monsterId": "dark-rider-iv", "count": 160}]}
   ]
 };

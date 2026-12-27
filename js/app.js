@@ -104,11 +104,53 @@
   function fmt(n) { return (Math.round(Number(n) || 0)).toLocaleString(); }
   function pct(x) { return (x * 100).toFixed(x > 0 && x < 0.995 ? 1 : 0) + "%"; }
   function idOf(path) { return "f-" + path.replace(/\./g, "-"); }
-  function opts(list, cur) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
+  function cmpText(a, b) { return String(a).localeCompare(String(b), undefined, { sensitivity: "base", numeric: true }); }
+  /* Tier = trailing roman numeral of the name ("Rider III" -> 3); no numeral -> tier 1. */
+  function tierOf(name) {
+    var m = /\s([IVXLC]+)$/.exec(String(name || "")), v = { I: 1, V: 5, X: 10, L: 50, C: 100 }, total = 0, prev = 0;
+    if (!m) return 1;
+    m[1].split("").reverse().forEach(function (ch) { var x = v[ch]; if (x < prev) total -= x; else { total += x; prev = x; } });
+    return total;
+  }
+  function cmpTierName(a, b) { return tierOf(a) - tierOf(b) || cmpText(a, b); }
+  /* Indexes of arr in display order (tier, then name); the indexes keep edit paths pointing at the right item. */
+  function sortedIdx(arr, nameOf) { return arr.map(function (x, i) { return i; }).sort(function (i, j) { return cmpTierName(nameOf(arr[i]), nameOf(arr[j])); }); }
+  function monsterName(id) { var m = monsterById(id); return m ? m.name : "?"; }
+  /* Drop-downs are alphabetical. */
+  function opts(list, cur) { return list.slice().sort(function (a, b) { return cmpText(a[1], b[1]); }).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
   function inp(path, cls, type, label) {
     var v = getPath(path);
     return '<input id="' + idOf(path) + '" class="' + (cls || "") + '" data-bind="' + path + '"' + (type === "number" ? ' type="number" step="any" inputmode="decimal" data-num="1"' : ' type="text"') +
       ' value="' + esc(v) + '" aria-label="' + esc(label || "") + '">';
+  }
+  /* Feature and "strength against" inputs, with a live format warning underneath. */
+  function knownWords() {
+    var k = new Set(TB.SPECIAL_WORDS.map(TB.norm));
+    state.troops.concat(state.monsters).forEach(function (c) { TB.parseTags(c.tags).forEach(function (w) { k.add(w); }); });
+    return k;
+  }
+  function fieldProblems(kind, value, known) { return kind === "bonus" ? TB.checkBonusText(value, known || knownWords()) : TB.checkTagsText(value); }
+  function checkedInp(path, kind, label, known) {
+    var probs = fieldProblems(kind, getPath(path), known);
+    return '<input id="' + idOf(path) + '" class="t' + (probs.length ? " bad" : "") + '" data-bind="' + path + '" data-check="' + kind + '" type="text" value="' + esc(getPath(path)) +
+      '" placeholder="' + (kind === "bonus" ? "e.g. ranged 60, siege 40" : "e.g. mounted undead") + '" aria-label="' + esc(label) + '" aria-describedby="w-' + idOf(path) + '">' +
+      '<div class="fieldwarn" id="w-' + idOf(path) + '" role="status">' + probs.map(esc).join("<br>") + "</div>";
+  }
+  function recheckFields() {
+    var known = knownWords();
+    document.querySelectorAll("input[data-check]").forEach(function (el) {
+      var probs = fieldProblems(el.dataset.check, el.value, known), w = $("w-" + el.id);
+      el.classList.toggle("bad", probs.length > 0);
+      if (w) w.innerHTML = probs.map(esc).join("<br>");
+    });
+    var s = $("fmtSummary"); if (s) s.innerHTML = formatSummary(s.dataset.kind, known);
+  }
+  function formatSummary(kind, known) {
+    known = known || knownWords();
+    var bad = state[kind].filter(function (c) {
+      return fieldProblems("bonus", c.bonus, known).length || fieldProblems("tags", c.tags).length;
+    }).map(function (c) { return c.name; });
+    return bad.length ? '<div class="banner">Check the format on: ' + esc(bad.join(", ")) + ". The problem is shown under the field.</div>" : "";
   }
   function sel(path, list, label) {
     return '<select id="' + idOf(path) + '" data-bind="' + path + '" aria-label="' + esc(label || "") + '">' + opts(list, getPath(path)) + "</select>";
@@ -122,19 +164,27 @@
   function monsterById(id) { return state.monsters.filter(function (m) { return m.id === id; })[0]; }
 
   /* ---------- shared pieces ---------- */
+  /* A leader, dragon or boost row identical to an account-wide row is almost always a copy: it would be counted twice. */
+  function isAccountCopy(path, b) {
+    if (path === "account" || !Number(b.value)) return false;
+    return state.account.some(function (a) { return a.target === b.target && a.stat === b.stat && Number(a.value) === Number(b.value); });
+  }
   function bonusTable(path) {
-    var list = getPath(path) || [];
-    var rows = list.map(function (b, i) {
-      var p = path + "." + i;
-      return "<tr>" + td("Source", inp(p + ".label", "t", "text", "Source")) + td("Applies to", sel(p + ".target", TB.TARGETS, "Applies to")) +
+    var list = getPath(path) || [], copies = 0;
+    var rows = sortedIdx(list, function (b) { return b.label || ""; }).map(function (i) {
+      var b = list[i], p = path + "." + i, dup = isAccountCopy(path, b);
+      if (dup) copies++;
+      return '<tr class="' + (dup ? "dup" : "") + '">' + td("Source", inp(p + ".label", "t", "text", "Source") + (dup ? ' <span class="pill warn">also account-wide</span>' : "")) + td("Applies to", sel(p + ".target", TB.TARGETS, "Applies to")) +
         td("Stat", sel(p + ".stat", TB.STATS, "Stat")) + td("%", inp(p + ".value", "s", "number", "Percent")) + td("", delBtn(p)) + "</tr>";
     }).join("");
-    return '<div class="scroll"><table class="stack"><thead><tr><th>Source</th><th>Applies to</th><th>Stat</th><th>%</th><th></th></tr></thead><tbody>' +
+    var warn = copies ? '<div class="banner">' + copies + (copies > 1 ? " rows here match" : " row here matches") +
+      " an account-wide bonus, so " + (copies > 1 ? "they are" : "it is") + " counted twice. Talents and Hall of Fame apply to every attack: keep them only under account-wide bonuses and remove the copies here.</div>" : "";
+    return warn + '<div class="scroll"><table class="stack"><thead><tr><th>Source</th><th>Applies to</th><th>Stat</th><th>%</th><th></th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="5" class="note">No bonuses yet.</td></tr>') + '</tbody></table></div><div class="row"><button data-act="add-bonus" data-path="' + path + '">Add bonus</button></div>';
   }
 
   /* ---------- views ---------- */
-  var VIEWS = { plan: viewPlan, leaders: viewLeaders, troops: viewTroops, data: viewData };
+  var VIEWS = { plan: viewPlan, leaders: viewLeaders, troops: viewTroops, monsters: viewMonsters, data: viewData };
   function current() { var h = (location.hash || "#plan").slice(1); return VIEWS[h] ? h : "plan"; }
   function render() {
     var v = current();
@@ -156,13 +206,14 @@
       return '<label class="chk"><input type="checkbox" id="temp-' + esc(t.id) + '" data-act="toggle-temp" data-id="' + esc(t.id) + '"' + (p.tempIds.indexOf(t.id) >= 0 ? " checked" : "") + "> " + esc(t.name) + "</label>";
     }).join("");
     var monOpts = state.monsters.map(function (m) { return [m.id, m.name]; });
-    var enemyRows = p.enemy.map(function (r, i) {
+    var enemyRows = sortedIdx(p.enemy, function (r) { return monsterName(r.monsterId); }).map(function (i) {
       var b = "plan.enemy." + i;
       return "<tr>" + td("Monster", sel(b + ".monsterId", monOpts, "Monster")) + td("Count", inp(b + ".count", "n", "number", "Count")) + td("", delBtn(b)) + "</tr>";
     }).join("");
-    var presets = '<option value="">Load a saved enemy…</option>' + state.targets.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + "</option>"; }).join("");
+    var presets = '<option value="">Load a monster squad…</option>' + opts(state.targets.map(function (t) { return [t.id, t.name]; }), "");
     var owned = state.troops.filter(function (t) { return count(t.id) > 0; }).length;
-    var troopRows = state.troops.filter(function (t) { return p.showAll || count(t.id) > 0; }).map(function (t) {
+    var troopRows = sortedIdx(state.troops, function (t) { return t.name; }).map(function (i) { return state.troops[i]; })
+      .filter(function (t) { return p.showAll || count(t.id) > 0; }).map(function (t) {
       var ex = !!p.exclude[t.id];
       return '<tr class="' + (ex ? "zero" : "") + '" data-q="' + esc(searchText(t)) + '">' + td("Troop", esc(t.name) + ' <span class="pill">' + esc(t.pool) + " " + esc(t.cost) + "</span>") +
         td("Available", inp("counts." + t.id, "n", "number", "Available " + t.name)) +
@@ -173,19 +224,19 @@
       '<p class="note">Usually one leader. Tick several only when sending more than one captain: their caps and bonuses are added together, which hasn\'t been checked against a report yet.</p>' +
       '<h3>Also with this attack</h3><div class="checks"><label class="chk"><input type="checkbox" id="f-plan-dragon" data-bind="plan.dragon" data-bool="1"' + (p.dragon ? " checked" : "") + "> " + esc(state.dragon.name || "Dragon") + " <small>bonuses and caps, doesn't fight · <a href=\"#leaders\">edit</a></small></label>" + temps + "</div>" +
       '<div class="caps" id="capsBox"></div></div>' +
-      '<div class="card"><h2>Enemy</h2><div class="row" style="margin-top:0"><select id="presetSel" aria-label="Saved enemies">' + presets + "</select></div>" +
+      '<div class="card"><h2>Enemy</h2><div class="row" style="margin-top:0"><select id="presetSel" aria-label="Monster squads">' + presets + "</select></div>" +
       '<div class="scroll"><table class="stack"><thead><tr><th>Monster</th><th>Count</th><th></th></tr></thead><tbody>' + (enemyRows || '<tr><td colspan="3" class="note">No enemy squads yet.</td></tr>') + "</tbody></table></div>" +
       '<div class="row"><button data-act="add-enemy">Add enemy squad</button></div>' +
-      '<div class="row"><input id="presetName" type="text" placeholder="Name, e.g. Rare undead 13" style="flex:1 1 200px;width:auto" aria-label="Name for this enemy"><button data-act="save-preset">Save this enemy</button></div>' +
+      '<div class="row"><input id="presetName" type="text" placeholder="Name, e.g. Rare undead 13" style="flex:1 1 200px;width:auto" aria-label="Name for this enemy"><button data-act="save-preset">Save as a monster squad</button></div>' +
       '<div class="row"><label>Battle ' + sel("plan.battle", [["monster", "Against monsters"], ["player", "Against a player"]], "Battle type") + "</label>" +
       "<label>First strike " + sel("plan.first", [["coin", "Coin flip (equal initiative)"], ["A", "Me"], ["D", "Enemy"]], "First strike") + "</label></div>" +
-      '<p class="note">New monster? Add its card on the Troops &amp; monsters tab first.</p></div></div>' +
+      '<p class="note">New monster? Add its card on the <a href="#monsters">Monsters</a> tab first.</p></div></div>' +
       '<div class="card"><h2>Your troops <small id="troopSum"></small></h2>' +
       '<div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="f-plan-showAll" data-bind="plan.showAll" data-bool="1" data-rerender="1"' + (p.showAll ? " checked" : "") + "> Show every troop type (" + state.troops.length + "), not just the " + owned + " you have</label>" +
       filterBox("planTroops", "Filter, e.g. spearman, mercenary, VII") + "</div>" +
       '<div class="scroll"><table class="stack" id="planTroops"><thead><tr><th>Troop</th><th>Available</th><th>Use</th><th>Str ×</th><th>HP ×</th><th>Double %</th></tr></thead><tbody>' +
       (troopRows || '<tr><td colspan="6" class="note">Tick "Show every troop type" and enter how many of each you have.</td></tr>') +
-      '</tbody></table></div><p class="note">Enter how many of each troop you have now; these counts stay in this browser and are never shared. Str × and HP × are the total multipliers from the leaders and boosts ticked above. Card stats live on the Troops &amp; monsters tab.</p></div>' +
+      '</tbody></table></div><p class="note">Enter how many of each troop you have now; these counts stay in this browser and are never shared. Str × and HP × are the total multipliers from the leaders and boosts ticked above. Card stats live on the <a href="#troops">Troops</a> tab.</p></div>' +
       '<div class="card"><div class="row" style="margin-top:0"><button class="go" id="optBtn" data-act="optimize">Recommend an army</button>' +
       '<button id="cancelBtn" data-act="cancel" disabled>Cancel</button>' +
       "<label>Search " + sel("plan.effort", [["quick", "Quick"], ["normal", "Normal"], ["thorough", "Thorough"]], "Search effort") + "</label>" +
@@ -226,7 +277,8 @@
     var title = st.win >= 0.95 ? "Reliable win" : st.win >= 0.6 ? "Likely win, with real risk" : st.win > 0 ? "Risky: you lose more often than you'd like" : "No winning army found with these troops";
     var used = { leadership: 0, authority: 0, dominance: 0 };
     P.troops.forEach(function (t, i) { used[t.def.pool] += c.x[i] * (Number(t.def.cost) || 0); });
-    var rows = P.troops.map(function (t, i) {
+    var rows = sortedIdx(P.troops, function (t) { return t.def.name; }).map(function (i) {
+      var t = P.troops[i];
       return '<tr class="' + (c.x[i] ? "" : "zero") + '">' + td("Troop", esc(t.def.name)) +
         td("Send", '<input class="n" type="number" min="0" step="1" id="send-' + i + '" value="' + c.x[i] + '" aria-label="Send ' + esc(t.def.name) + '">') +
         td("Available", fmt(t.avail), "num") + td("Expected lost", c.x[i] ? fmt(lostBy[i]) : "", "num") + "</tr>";
@@ -249,7 +301,7 @@
       '<div class="grid2"><div class="card"><h2>Other armies checked</h2><div class="scroll"><table class="stack"><thead><tr><th>Option</th><th>Win</th><th>Avg losses</th><th>Rounds</th><th></th></tr></thead><tbody>' + alts + "</tbody></table></div>" +
       '<p class="note">' + fmt(R.r.evals) + " armies searched. Each option above was re-checked with the same simulated battles.</p></div>" +
       '<div class="card"><h2>A typical battle</h2><div class="row" style="margin-top:0"><label>Show ' +
-      '<select id="logFirst"><option value="A">I strike first</option><option value="D">Enemy strikes first</option></select></label></div><p class="note">No double-damage luck. Enemy strikes are tinted.</p><ol class="log" id="log"></ol></div></div>';
+      '<select id="logFirst">' + opts([["A", "I strike first"], ["D", "Enemy strikes first"]], "A") + '</select></label></div><p class="note">No double-damage luck. Enemy strikes are tinted.</p><ol class="log" id="log"></ol></div></div>';
     if (state.plan.first === "D") $("logFirst").value = "D";
     drawLog();
   }
@@ -304,49 +356,68 @@
     if (!TB.sharedCard(kind, c.id)) return ' <span class="pill">yours</span>';
     return c.edited ? ' <span class="pill">changed</span>' : "";
   }
+  function restoreButton(kinds, what) {
+    var n = kinds.reduce(function (k, kind) { return k + Object.keys(state.deleted[kind]).length; }, 0);
+    return n ? '<button data-act="restore-cards" data-kinds="' + kinds.join(",") + '">Bring back ' + n + " removed shared " + what + (n > 1 ? "s" : "") + "</button>" : "";
+  }
   function viewTroops() {
-    var tr = state.troops.map(function (t, i) {
-      var b = "troops." + i;
+    var known = knownWords();
+    var tr = sortedIdx(state.troops, function (t) { return t.name; }).map(function (i) {
+      var t = state.troops[i], b = "troops." + i;
       return '<tr data-q="' + esc(searchText(t)) + '" title="' + esc(t.notes || "") + '">' + td("Name", inp(b + ".name", "w", "text", "Name") + cardBadge("troops", t)) +
         td("Type", esc([t.cat, t.tier].filter(Boolean).join(" "))) +
         td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
-        td("Cost", inp(b + ".cost", "s", "number", "Cost")) + td("Pool", sel(b + ".pool", TB.POOLS, "Pool")) + td("Features", inp(b + ".tags", "t", "text", "Features")) +
-        td("Strength against (%)", inp(b + ".bonus", "t", "text", "Strength against")) + td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) +
+        td("Cost", inp(b + ".cost", "s", "number", "Cost")) + td("Pool", sel(b + ".pool", TB.POOLS, "Pool")) + td("Features", checkedInp(b + ".tags", "tags", "Features", known)) +
+        td("Strength against (%)", checkedInp(b + ".bonus", "bonus", "Strength against", known)) + td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) +
         td("× vs players", inp(b + ".pvp", "s", "number", "Strength multiplier against players")) +
         td("You have", inp("counts." + t.id, "n", "number", "How many you have")) + td("", cardActions("troops", b, t)) + "</tr>";
     }).join("");
-    var mo = state.monsters.map(function (m, i) {
-      var b = "monsters." + i;
-      return '<tr data-q="' + esc(searchText(m)) + '">' + td("Name", inp(b + ".name", "w", "text", "Name") + cardBadge("monsters", m)) +
-        td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
-        td("Features", inp(b + ".tags", "t", "text", "Features")) + td("Strength against (%)", inp(b + ".bonus", "t", "text", "Strength against")) +
-        td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) + td("", cardActions("monsters", b, m)) + "</tr>";
-    }).join("");
-    var tg = state.targets.map(function (t, i) {
-      var desc = t.squads.map(function (s) { var m = monsterById(s.monsterId); return fmt(s.count) + " " + (m ? m.name : "?"); }).join(", ");
-      return "<tr>" + td("Name", inp("targets." + i + ".name", "w", "text", "Name")) + td("Squads", esc(desc)) + td("", delBtn("targets." + i, "Remove", true)) + "</tr>";
-    }).join("");
-    var nDel = Object.keys(state.deleted.troops).length + Object.keys(state.deleted.monsters).length;
-    return '<div id="copyBox"></div><div class="card"><h2>Troops you can own <small>' + state.troops.length + "</small></h2>" +
+    return '<div id="copyBox"></div><div id="fmtSummary" data-kind="troops">' + formatSummary("troops", known) + '</div><div class="card"><h2>Troops you can own <small>' + state.troops.length + "</small></h2>" +
       '<p class="note">Cards come from the shared list (<a href="https://totalbattlewiki.com/troops/" target="_blank" rel="noopener">Total Battle wiki</a>, checked against in-game cards where we had them). ' +
       'If your in-game card differs, edit it here: your change is kept and marked <span class="pill">changed</span>. Features are the card\'s feature words (for example <code>melee guardsman human</code>); ' +
-      'Strength against lists the card\'s bonus lines (for example <code>beast 180, mounted 88</code>); × vs players is 2 for units whose strength doubles against players. Hover a row for notes.</p>' +
+      'Strength against lists the card\'s bonus lines as a feature word and a number, <b>with a comma between each pair</b> (for example <code>beast 180, mounted 88</code>); × vs players is 2 for units whose strength doubles against players. Hover a row for notes. Sorted by tier, then name.</p>' +
       '<div class="row" style="margin-top:0">' + filterBox("troopTable", "Filter, e.g. rider, specialist, mercenary VII") + "</div>" +
       '<div class="scroll"><table class="stack" id="troopTable"><thead><tr><th>Name</th><th>Type</th><th>Str</th><th>HP</th><th>Cost</th><th>Pool</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th>× vs players</th><th>You have</th><th></th></tr></thead><tbody>' + tr + "</tbody></table></div>" +
-      '<div class="row"><button data-act="add-troop">Add troop</button>' + (nDel ? '<button data-act="restore-cards">Bring back ' + nDel + " removed shared card" + (nDel > 1 ? "s" : "") + "</button>" : "") + "</div></div>" +
-      '<div class="card"><h2>Enemy monsters</h2><p class="note">Card stats for monster squads you fight. Use the monster\'s feature words, such as <code>mounted undead</code>; include <code>epic</code> for epic monsters so the Epic Monster Hunter bonus applies (other special words: see CONTRIBUTING.md).</p>' +
-      '<div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Str</th><th>HP</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th></th></tr></thead><tbody>' + mo + "</tbody></table></div>" +
-      '<div class="row"><button data-act="add-monster">Add monster</button></div>' +
-      '<p class="note">Want a card added to the shared list for everyone? Press Copy card and paste it into an issue on the project\'s GitHub page (see CONTRIBUTING.md). Copy card never includes how many you have.</p></div>' +
-      '<div class="card"><h2>Saved enemies</h2><div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Squads</th><th></th></tr></thead><tbody>' +
-      (tg || '<tr><td colspan="3" class="note">Save an enemy from the Plan attack tab.</td></tr>') + "</tbody></table></div></div>";
+      '<div class="row"><button data-act="add-troop">Add troop</button>' + restoreButton(["troops"], "card") + "</div>" +
+      '<p class="note">Want a troop card added to the shared list for everyone? Press Copy card and paste it into an issue on the project\'s GitHub page (see CONTRIBUTING.md). Copy card never includes how many you have.</p></div>';
+  }
+
+  function viewMonsters() {
+    var known = knownWords();
+    var mo = sortedIdx(state.monsters, function (m) { return m.name; }).map(function (i) {
+      var m = state.monsters[i], b = "monsters." + i;
+      return '<tr data-q="' + esc(searchText(m)) + '">' + td("Name", inp(b + ".name", "w", "text", "Name") + cardBadge("monsters", m)) +
+        td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
+        td("Features", checkedInp(b + ".tags", "tags", "Features", known)) + td("Strength against (%)", checkedInp(b + ".bonus", "bonus", "Strength against", known)) +
+        td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) + td("", cardActions("monsters", b, m)) + "</tr>";
+    }).join("");
+    var tg = sortedIdx(state.targets, function (t) { return t.name; }).map(function (i) {
+      var t = state.targets[i], b = "targets." + i;
+      var desc = t.squads.slice().sort(function (x, y) { return cmpTierName(monsterName(x.monsterId), monsterName(y.monsterId)); })
+        .map(function (s) { return fmt(s.count) + " " + monsterName(s.monsterId); }).join(", ");
+      return '<tr data-q="' + esc((t.name + " " + desc).toLowerCase()) + '">' + td("Name", inp(b + ".name", "w", "text", "Name") + cardBadge("targets", t)) + td("Monsters", esc(desc)) +
+        td("", '<button class="x" data-act="load-squad" data-id="' + esc(t.id) + '">Use in plan</button>' +
+          (TB.sharedCard("targets", t.id) && t.edited ? '<button class="x" data-act="reset-card" data-kind="targets" data-path="' + b + '">Undo my changes</button>' : "") +
+          delBtn(b, "Remove", true)) + "</tr>";
+    }).join("");
+    return '<div id="copyBox"></div><div id="fmtSummary" data-kind="monsters">' + formatSummary("monsters", known) + "</div>" +
+      '<div class="card"><h2>Enemy monsters <small>' + state.monsters.length + "</small></h2><p class=\"note\">Card stats for the monsters you fight. Use the monster's feature words, such as <code>mounted undead</code>, and its strength against lines as a feature word and a number with a comma between each pair, such as <code>ranged 60, siege 40</code>. Include <code>epic</code> for epic monsters so the Epic Monster Hunter bonus applies (other special words: see CONTRIBUTING.md). Sorted by tier, then name.</p>" +
+      '<div class="row" style="margin-top:0">' + filterBox("monsterTable", "Filter, e.g. undead, ranged") + "</div>" +
+      '<div class="scroll"><table class="stack" id="monsterTable"><thead><tr><th>Name</th><th>Str</th><th>HP</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th></th></tr></thead><tbody>' + mo + "</tbody></table></div>" +
+      '<div class="row"><button data-act="add-monster">Add monster</button>' + restoreButton(["monsters", "targets"], "item") + "</div></div>" +
+      '<div class="card"><h2>Monster squads <small>' + state.targets.length + '</small></h2><p class="note">Enemies you can load on the Plan attack tab. Save one there with "Save as a monster squad".</p>' +
+      '<div class="scroll"><table class="stack" id="squadTable"><thead><tr><th>Name</th><th>Monsters</th><th></th></tr></thead><tbody>' +
+      (tg || '<tr><td colspan="3" class="note">No monster squads yet.</td></tr>') + "</tbody></table></div></div>" +
+      '<div class="card"><h2>Share with everyone</h2><p class="note">Exports the monsters and monster squads you added or changed (marked <span class="pill">yours</span> or <span class="pill">changed</span>) as a file for the shared list. It contains no troop counts, leaders or bonuses. ' +
+      "To publish them, run <code>python3 tools/merge_gamedata.py &lt;file&gt;</code> in the project folder (add <code>--dry-run</code> to preview), then commit <code>js/gamedata.js</code>. Other players can send the file in a GitHub issue instead.</p>" +
+      '<div class="row"><button data-act="export-shared">Export for the shared list</button></div><div id="shareBox"></div></div>';
   }
 
   function viewData() {
     var tOpts = [];
     state.troops.forEach(function (t, i) { if (count(t.id) > 0) tOpts.push([i, t.name]); });
     if (!tOpts.length) tOpts = state.troops.map(function (t, i) { return [i, t.name]; });
-    return '<div class="grid2"><div class="card"><h2>Backup</h2><p>Your leaders, bonuses, troop counts, saved enemies and card changes are saved in this browser automatically. They never go into the shared project files. Export a file to keep a copy or to move to another browser.</p>' +
+    return '<div class="grid2"><div class="card"><h2>Backup</h2><p>Your leaders, bonuses, troop counts, monster squads and card changes are saved in this browser automatically. They never go into the shared project files. Export a file to keep a copy or to move to another browser.</p>' +
       '<p class="note">Keep backups out of the repo: the <code>private/</code> folder is ignored by git. To pre-fill a fresh browser, put your data in <code>js/local-seed.js</code> (also ignored; see <code>js/local-seed.example.js</code>).</p>' +
       '<div class="row"><button data-act="export">Export backup file</button><label class="chk" style="cursor:pointer">Import backup file <input type="file" id="importFile" accept=".json,application/json" style="width:auto;min-height:0"></label></div>' +
       '<p class="note"><b>' + esc(backupLine()) + "</b> " + esc(persistText()) + "</p>" +
@@ -413,7 +484,10 @@
       case "add-monster": state.monsters.push({ id: newId("M"), name: "New monster", str: 0, hp: 0, tags: "", bonus: "", dbl: 0, src: "my card" }); break;
       case "copy-card": showCopy(cardJSON(getPath(path))); return;
       case "reset-card": var rc = parentOf(path); rc.arr[rc.idx] = JSON.parse(JSON.stringify(TB.sharedCard(btn.dataset.kind, rc.arr[rc.idx].id))); break;
-      case "restore-cards": state.deleted = { troops: {}, monsters: {} }; TB.syncCatalog(state); break;
+      case "restore-cards": btn.dataset.kinds.split(",").forEach(function (k) { state.deleted[k] = {}; }); TB.syncCatalog(state); break;
+      case "load-squad": var sq = state.targets.filter(function (x) { return x.id === btn.dataset.id; })[0];
+        if (sq) { p.enemy = JSON.parse(JSON.stringify(sq.squads)); markStale(); save(); location.hash = "#plan"; } return;
+      case "export-shared": exportShared(); return;
       case "optimize": runOptimize(); return;
       case "cancel": if (running) running.cancel = true; return;
       case "resim": resim(); return;
@@ -437,6 +511,7 @@
     if (path.indexOf("temps.") === 0) toggleIn(p.tempIds, item.id, false);
     if (path.indexOf("troops.") === 0) { delete p.exclude[item.id]; delete state.counts[item.id]; if (TB.sharedCard("troops", item.id)) state.deleted.troops[item.id] = true; }
     if (path.indexOf("monsters.") === 0) { p.enemy = p.enemy.filter(function (e) { return e.monsterId !== item.id; }); if (TB.sharedCard("monsters", item.id)) state.deleted.monsters[item.id] = true; }
+    if (path.indexOf("targets.") === 0 && TB.sharedCard("targets", item.id)) state.deleted.targets[item.id] = true;
   }
 
   function showCopy(text) {
@@ -495,6 +570,36 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
+  /* Monsters and squads the user added or changed, in the format tools/merge_gamedata.py reads. */
+  function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item"; }
+  function exportShared() {
+    var box = $("shareBox"), known = knownWords(), remap = {}, taken = {};
+    TB.GAME.monsters.forEach(function (m) { taken[m.id] = true; });
+    var mine = state.monsters.filter(function (m) { return !TB.sharedCard("monsters", m.id) || m.edited; });
+    var monsters = mine.map(function (m) {
+      var id = m.id;
+      if (!TB.sharedCard("monsters", m.id)) { id = slug(m.name); var n = 2, base = id; while (taken[id]) id = base + "-" + n++; taken[id] = true; }
+      remap[m.id] = id;
+      return { id: id, name: m.name, str: Number(m.str) || 0, hp: Number(m.hp) || 0, tags: m.tags || "", bonus: m.bonus || "", dbl: Number(m.dbl) || 0, src: m.src && m.src !== "my card" ? m.src : "in-game card" };
+    }).sort(function (a, b) { return cmpTierName(a.name, b.name); });
+    var squads = state.targets.filter(function (t) { return !TB.sharedCard("targets", t.id) || t.edited; }).map(function (t) {
+      return { id: TB.sharedCard("targets", t.id) ? t.id : slug(t.name), name: t.name,
+        squads: t.squads.map(function (q) { return { monsterId: remap[q.monsterId] || q.monsterId, count: Number(q.count) || 0 }; }) };
+    }).sort(function (a, b) { return cmpTierName(a.name, b.name); });
+    if (!monsters.length && !squads.length) { box.innerHTML = '<p class="note">Nothing to export: every monster and squad here is already in the shared list.</p>'; return; }
+    var problems = mine.filter(function (m) { return fieldProblems("bonus", m.bonus, known).length || fieldProblems("tags", m.tags).length || !(Number(m.str) > 0) || !(Number(m.hp) > 0); })
+      .map(function (m) { return m.name; });
+    var d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+    var blob = new Blob([JSON.stringify({ type: "tb-planner-shared", exported: d.toISOString().slice(0, 10), monsters: monsters, squads: squads }, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "total-battle-shared-" + stamp + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    box.innerHTML = (problems.length ? '<div class="banner">Fix these before merging (the merge script will refuse them): ' + esc(problems.join(", ")) + ".</div>" : "") +
+      '<p class="note">Saved <code>' + esc(a.download) + "</code> with " + monsters.length + " monster" + (monsters.length === 1 ? "" : "s") + (monsters.length ? " (" + esc(monsters.map(function (m) { return m.name; }).join(", ")) + ")" : "") +
+      " and " + squads.length + " squad" + (squads.length === 1 ? "" : "s") + (squads.length ? " (" + esc(squads.map(function (q) { return q.name; }).join(", ")) + ")" : "") +
+      ". Remove anything you don't want to publish from the file before merging.</p>";
+  }
   function importData(file) {
     var rd = new FileReader();
     rd.onload = function () {
@@ -514,10 +619,11 @@
     if (d.bind) {
       var v = d.bool ? t.checked : d.num ? (t.value === "" ? "" : Number(t.value)) : t.value;
       setPath(d.bind, v);
-      var m = /^(troops|monsters)\.(\d+)\./.exec(d.bind);
+      var m = /^(troops|monsters|targets)\.(\d+)\./.exec(d.bind);
       if (m && TB.sharedCard(m[1], state[m[1]][Number(m[2])].id)) state[m[1]][Number(m[2])].edited = true;
       markStale(); save();
       if (d.rerender) { render(); return; }
+      if (d.check) recheckFields();
       updateDerived();
       return;
     }

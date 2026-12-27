@@ -49,13 +49,43 @@ var TB = typeof TB !== "undefined" ? TB : {};
   };
 
   /* "beast 180, mounted 88" or "siege engines: +54%" -> {beast: 1.8, mounted: 0.88, siege: 0.54} */
-  TB.parseBonus = function (text) {
-    var out = {};
-    String(text || "").split(/[,;\n]+/).forEach(function (seg) {
-      var m = seg.match(/^\s*([A-Za-z][A-Za-z ]*?)\s*[:=]?\s*\+?(-?\d+(?:\.\d+)?)\s*%?\s*$/);
-      if (!m) return;
+  /* Bonus words that aren't ordinary feature tags of any troop: walls, and enemy groups some mercenaries target. */
+  TB.SPECIAL_WORDS = ["fortification", "epic", "contract", "frozen", "forest", "beastman", "pumpkin", "yokai", "yao",
+    "swarmmounted", "swarmmelee", "swarmflying", "swarmranged"];
+
+  /* Expected format: pairs of "feature number" separated by commas, e.g. "flying 20, melee 45".
+   * known: optional Set of normalized feature words; unknown words get a warning. Returns a list of problems. */
+  TB.checkBonusText = function (text, known) {
+    var t = String(text || "").trim(), out = [];
+    if (!t) return out;
+    if (/;/.test(t)) out.push("Separate pairs with commas, not semicolons.");
+    t.replace(/(\d),(?=\d{3}(?!\d))/g, "$1").split(/[,;]/).forEach(function (seg, i, all) {
+      seg = seg.trim();
+      if (!seg) { out.push(i === all.length - 1 ? "Remove the comma at the end." : "There's an extra comma."); return; }
+      var m = seg.match(/^([A-Za-z][A-Za-z ]*?)\s*:?\s*\+?\d+(?:\.\d+)?\s*%?$/);
+      if (!m) {
+        out.push((seg.match(/\d+/g) || []).length > 1 ? "Put a comma between each pair: \"" + seg.replace(/(\d%?)\s+(?=[A-Za-z])/g, "$1, ") + "\"."
+          : "\"" + seg + "\" should be a feature word and a number, like \"melee 45\".");
+        return;
+      }
       var key = norm(m[1].trim().split(/\s+/)[0]);
-      if (key) out[key] = (out[key] || 0) + Number(m[2]) / 100;
+      if (known && key && !known.has(key)) out.push("No troop or monster has the feature \"" + m[1].trim() + "\", so that bonus never applies. Check the spelling.");
+    });
+    return out;
+  };
+  TB.checkTagsText = function (text) {
+    return /[^A-Za-z\s,]/.test(String(text || "")) ? ["Features are words only, separated by spaces, like \"melee guardsman human\"."] : [];
+  };
+
+  /* Lenient on purpose: if a comma is missing ("ranged 60 siege 40") both pairs still count; the page warns about the format. */
+  TB.parseBonus = function (text) {
+    var out = {}, re = /([A-Za-z][A-Za-z ]*?)\s*[:=]?\s*\+?(-?\d+(?:\.\d+)?)\s*%?/g, m;
+    String(text || "").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").split(/[,;\n]+/).forEach(function (seg) {
+      re.lastIndex = 0;
+      while ((m = re.exec(seg))) {
+        var key = norm(m[1].trim().split(/\s+/)[0]);
+        if (key) out[key] = (out[key] || 0) + Number(m[2]) / 100;
+      }
     });
     return out;
   };

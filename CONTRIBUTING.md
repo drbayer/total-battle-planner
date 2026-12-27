@@ -1,13 +1,18 @@
 # Contributing cards
 
 The shared unit and monster cards live in `js/gamedata.js`. They are game data only: no troop counts,
-leaders, bonuses or saved enemies (those stay in each player's browser).
+leaders or bonuses (those stay in each player's browser). It also holds shared monster squads.
 
 ## Suggesting a card or a fix
 
-1. In the app, open **Troops & monsters**, find or add the card, and make it match your in-game card.
+1. In the app, open **Troops** or **Monsters**, find or add the card, and make it match your in-game card.
 2. Press **Copy card**. It copies the card as one line of JSON (never your troop count).
 3. Open an issue on this repository with that line and, ideally, a screenshot of the in-game card.
+
+## Monsters and monster squads in bulk
+
+On the **Monsters** tab, **Export for the shared list** saves every monster and squad you added or changed to a
+file. Attach it to an issue, or merge it yourself with `python3 tools/merge_gamedata.py <file>` (see the README).
 
 ## Card fields
 
@@ -18,7 +23,7 @@ leaders, bonuses or saved enemies (those stay in each player's browser).
 | `str`, `hp` | Per-unit strength and health from the card. |
 | `cost`, `pool` | Leadership, authority or dominance per unit, and which one. |
 | `tags` | Feature words: `melee ranged mounted flying siege scout`, race (`human beast giant elemental dragon demon undead cursed elves barbarian`) and class (`guardsman specialist engineer`). |
-| `bonus` | "Strength against" lines, e.g. `beast 180, mounted 88`. |
+| `bonus` | "Strength against" lines: a feature word and a number, with a comma between pairs, e.g. `beast 180, mounted 88`. |
 | `dbl` | Chance to deal double damage, in %. |
 | `pvp` | Strength multiplier in battles against players (2 when the card says strength is doubled against players). |
 | `notes`, `src` | Free text and where the numbers came from. |

@@ -25,7 +25,7 @@ Use **Data & calibration → Export backup file / Import backup file** to move i
 
 | In the repo (shared) | Only on your computer |
 |---|---|
-| `js/gamedata.js`: 204 troop cards from the [Total Battle wiki](https://totalbattlewiki.com/troops/) and enemy monster cards | Troop counts, leaders, caps, bonuses, dragon, boosts, saved enemies, attack plan, your card edits |
+| `js/gamedata.js`: 204 troop cards from the [Total Battle wiki](https://totalbattlewiki.com/troops/), enemy monster cards and monster squads | Troop counts, leaders, caps, bonuses, dragon, boosts, saved enemies, attack plan, your card edits |
 | Code, tests, docs | Browser storage, exported backups (keep them in `private/`), `js/local-seed.js` |
 
 `.gitignore` excludes `js/local-seed.js`, `private/` and exported backup files.
@@ -44,6 +44,20 @@ shows a reminder with an **Export backup now** button.
 When `js/gamedata.js` gains cards, they appear in your list automatically. Shared cards you haven't edited
 follow updates; cards you edited keep your values (marked *changed*, with **Undo my changes**).
 
+## Publishing monsters and monster squads
+
+Monsters and squads you add stay in your browser until you publish them:
+
+1. On the **Monsters** tab press **Export for the shared list**. That saves `total-battle-shared-YYYYMMDD.json`
+   with the monsters and squads marked *yours* or *changed*. It holds no troop counts, leaders or bonuses.
+   Delete anything you don't want published from the file.
+2. In the project folder run `python3 tools/merge_gamedata.py <file> --dry-run` to see what would change. Then
+   run it again without `--dry-run`. It checks the cards (format, numbers, every squad's monsters exist), merges
+   them into `js/gamedata.js` sorted by tier and name, and refuses to write anything if a check fails.
+3. Run `./test/run_tests.sh` and commit `js/gamedata.js`.
+
+Once published, your own copies are replaced by the shared ones (matched by name), so nothing appears twice.
+
 ## Hosting
 
 Pushes to `main` deploy to https://totalbattle.eternalstench.net (also https://tb.eternalstench.net) through
@@ -57,9 +71,11 @@ Pushes to `main` deploy to https://totalbattle.eternalstench.net (also https://t
    plus equipment, star level and feature bonuses. Enter your dragon's army strength and health bonuses (also against players) and what it adds to leadership,
    authority and dominance; then your account-wide bonuses
    (hero talents, Hall of Fame, research) and any temporary boosts (VIP, boost items).
-2. **Troops & monsters**: the shared cards are already there. Check the ones you use against your in-game
-   cards (edit any that differ), and add enemy monster cards as you meet new monsters.
-3. **Plan attack**: tick the leader(s), dragon and active boosts. Set the enemy squads, or load a saved
+2. **Troops**: the shared cards are already there. Check the ones you use against your in-game cards and edit
+   any that differ.
+3. **Monsters**: add enemy monster cards as you meet new monsters. Saved monster squads (enemies you can load
+   on the Plan tab) are listed here too.
+4. **Plan attack**: tick the leader(s), dragon and active boosts. Set the enemy squads, or load a saved
    enemy. Enter how many of each troop you have; tick *Show every troop type* to add ones not listed yet.
    Then press **Recommend an army**.
    - Search effort: *Quick* (under a second), *Normal* (a few seconds), *Thorough* (tens of seconds).
@@ -104,6 +120,7 @@ compares a report's numbers with the planner's predictions.
 - `js/optimizer.js`: army search
 - `js/gamedata.js`: shared troop and monster cards (see CONTRIBUTING.md)
 - `js/data.js`: starting state, loading and upgrading saved data
+- `tools/merge_gamedata.py`: merges exported monsters and squads into `js/gamedata.js`
 - `js/local-seed.example.js`: format of the optional personal `js/local-seed.js`
 - `js/app.js`: page logic and saving
 - `test/replay_test.js`, `test/run_tests.sh`: card checks, data-upgrade test, optimizer smoke tests, and
