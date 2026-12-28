@@ -173,9 +173,13 @@
 
   /* ---------- shared pieces ---------- */
   /* A leader, dragon or boost row identical to an account-wide row is almost always a copy: it would be counted twice. */
+  /* A row that repeats an account-wide bonus: same source label (e.g. "Talents" entered again on a leader), target, stat
+     and value. The label must match too, so different bonuses that happen to share a value (VIP army health +3% and
+     research army health +3%) aren't flagged. */
   function isAccountCopy(path, b) {
     if (path === "account" || !Number(b.value)) return false;
-    return state.account.some(function (a) { return a.target === b.target && a.stat === b.stat && Number(a.value) === Number(b.value); });
+    function lab(x) { return String(x.label || "").trim().toLowerCase(); }
+    return state.account.some(function (a) { return lab(a) === lab(b) && a.target === b.target && a.stat === b.stat && Number(a.value) === Number(b.value); });
   }
   function bonusTable(path) {
     var list = getPath(path) || [], copies = 0;
