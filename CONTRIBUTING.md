@@ -39,3 +39,17 @@ the leader's bonus screens, can become a replay test (see `test/replay_test.js`)
 fixtures in `js/local-seed.js`, which is gitignored, unless you are happy to publish them.
 
 Run `./test/run_tests.sh` before sending a change. It needs Node.js or macOS.
+
+## Reporting a problem
+
+Open an issue with the **Report a problem** template:
+https://github.com/drbayer/total-battle-planner/issues/new?template=problem.yml
+
+Describe the problem in detail and how to recreate it. After you submit, send a direct message in the Total
+Battle in-game chat to **Bogenbroom** with the issue number and a link to the battle report. Issues are public,
+so leave out anything you'd rather keep private.
+
+Your backup file (Data & calibration > Export backup file) helps with troubleshooting. Attach it to the issue
+if you're happy for it to be public: it holds your leaders, bonuses, troop counts and monster squads. Otherwise
+Bogenbroom may ask you to send it privately when you DM.
+

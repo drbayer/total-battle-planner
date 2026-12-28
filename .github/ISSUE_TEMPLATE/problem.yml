@@ -1,0 +1,62 @@
+name: Report a problem
+description: Something in the planner is broken, confusing, or a forecast doesn't match a battle report.
+title: "[Problem] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Issues are public, so leave out anything you'd rather keep private.
+
+        **Your backup file helps with troubleshooting.** You can attach it below if you like (Data & calibration > Export backup file). It holds your leaders, bonuses, troop counts and monster squads, and anyone can read it once it's attached. If you'd rather not post it, that's fine: Bogenbroom may ask you to send it privately when you get in touch.
+
+        **After you submit this issue**, send a direct message in Total Battle's in-game chat to **Bogenbroom** with:
+        - the issue number (shown at the top of the issue after you submit, for example #12), and
+        - a link to the battle report, if the problem is about a battle.
+  - type: textarea
+    id: description
+    attributes:
+      label: What went wrong?
+      description: Describe the problem in detail. What did you see, and what did you expect instead? If a forecast was off, give the planner's numbers (win chance, average losses) and what the battle report shows.
+      placeholder: "The planner forecast 165 troops lost, but the battle report shows 332..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we recreate it?
+      description: List the steps, tab by tab, so someone else can see the same thing. Include which leader, dragon and boosts were ticked, the enemy squad, and any card you added or changed.
+      placeholder: |
+        1. On Plan attack, tick Nectarius and the dragon
+        2. Load the monster squad "Rare Undead 13"
+        3. Press Recommend an army
+        4. ...
+    validations:
+      required: true
+  - type: input
+    id: tab
+    attributes:
+      label: Which tab?
+      placeholder: "Plan attack, Leaders, Troops, Monsters, Data & calibration, Help & tips"
+  - type: input
+    id: browser
+    attributes:
+      label: Device and browser
+      placeholder: "iPhone Safari, Windows Edge, Mac Chrome..."
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Drag screenshots of the planner or the battle report here.
+  - type: textarea
+    id: backup
+    attributes:
+      label: Backup file (optional)
+      description: "Drag your backup file (total-battle-planner-YYYYMMDD.json) here if you're happy to share it publicly. If GitHub won't take the .json file, zip it first. Or leave this empty and send it privately if Bogenbroom asks for it."
+  - type: checkboxes
+    id: dm
+    attributes:
+      label: In-game message
+      options:
+        - label: After submitting, I'll DM Bogenbroom in the in-game chat with this issue's number and a link to the battle report.
+          required: true

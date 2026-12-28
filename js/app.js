@@ -155,6 +155,14 @@
   function sel(path, list, label) {
     return '<select id="' + idOf(path) + '" data-bind="' + path + '" aria-label="' + esc(label || "") + '">' + opts(list, getPath(path)) + "</select>";
   }
+  /* Headers take their column's alignment: a header over right-aligned numbers is right-aligned too. */
+  function alignHeads(root) {
+    (root || document).querySelectorAll("table").forEach(function (t) {
+      var row = t.querySelector("tbody tr"), ths = t.querySelectorAll("thead th");
+      if (!row || row.querySelector("[colspan]")) return;
+      [].forEach.call(row.children, function (c, i) { if (ths[i]) ths[i].classList.toggle("num", c.classList.contains("num")); });
+    });
+  }
   function td(label, html, cls) { return '<td data-l="' + esc(label) + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + html + "</td>"; }
   function delBtn(path, label, confirm) {
     return '<button class="x" data-act="' + (confirm ? "del-confirm" : "del") + '" data-path="' + path + '">' + esc(label || "Remove") + "</button>";
@@ -184,7 +192,7 @@
   }
 
   /* ---------- views ---------- */
-  var VIEWS = { plan: viewPlan, leaders: viewLeaders, troops: viewTroops, monsters: viewMonsters, data: viewData };
+  var VIEWS = { plan: viewPlan, leaders: viewLeaders, troops: viewTroops, monsters: viewMonsters, data: viewData, help: viewHelp };
   function current() { var h = (location.hash || "#plan").slice(1); return VIEWS[h] ? h : "plan"; }
   function render() {
     var v = current();
@@ -193,6 +201,7 @@
     if (v === "plan") { updateDerived(); renderResults(); }
     if (v === "data") updateCal();
     Object.keys(filters).forEach(applyFilter);
+    alignHeads();
   }
 
   function viewPlan() {
@@ -304,6 +313,7 @@
       '<select id="logFirst">' + opts([["A", "I strike first"], ["D", "Enemy strikes first"]], "A") + '</select></label></div><p class="note">No double-damage luck. Enemy strikes are tinted.</p><ol class="log" id="log"></ol></div></div>';
     if (state.plan.first === "D") $("logFirst").value = "D";
     drawLog();
+    alignHeads(el);
   }
 
   function drawLog() {
@@ -341,7 +351,7 @@
       "<label>Shown on the dragon as" + sel("dragon.capsUnit", [["points", "Points (e.g. +500)"], ["percent", "Percent (e.g. +5%)"]], "Cap bonus unit") + "</label></div>" +
       "<h3>Other dragon bonuses</h3><p class=\"note\">Anything more specific, such as strength for one troop type.</p>" + bonusTable("dragon.bonuses") + "</div>";
     return dragon + "<h2>Leaders</h2>" + leaders + '<div class="row" style="margin-bottom:24px"><button data-act="add-leader" data-kind="captain">Add captain</button><button data-act="add-leader" data-kind="hero">Add hero</button></div>' +
-      '<div class="card"><h2>Account-wide bonuses</h2><p class="note">Apply to every attack whoever leads: hero talents, Hall of Fame, research. The "Research etc. (measured)" rows were worked out from your two battle reports and cover anything not listed on the hero screens.</p>' + bonusTable("account") + "</div>" +
+      '<div class="card"><h2>Account-wide bonuses</h2><p class="note">Apply to every attack whoever leads: hero talents, Hall of Fame, research. Research bonuses are in the game under <b>Research → Army Modernization</b>: add each army strength and health line from there, such as army strength, melee strength and army health.</p>' + bonusTable("account") + "</div>" +
       "<h2>Temporary boosts</h2><p class=\"note\">VIP, boost items, buffs. Tick the active ones per attack on the Plan attack tab.</p>" + temps +
       '<div class="row"><button data-act="add-temp">Add temporary boost</button></div>';
   }
@@ -413,17 +423,144 @@
       '<div class="row"><button data-act="export-shared">Export for the shared list</button></div><div id="shareBox"></div></div>';
   }
 
+  var ISSUE_URL = "https://github.com/drbayer/total-battle-planner/issues/new?template=problem.yml", CONTACT = "Bogenbroom";
+  function viewHelp() {
+    function li(items) { return "<ul class=\"help\">" + items.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>"; }
+    return '<div class="grid2"><div class="card"><h2>Getting started</h2><ol class="help">' +
+      '<li><b><a href="#leaders">Leaders, dragon &amp; bonuses</a></b>: enter each hero and captain once (leadership, authority and dominance, plus their equipment, star level and feature bonuses), your dragon, your account-wide bonuses (talents, Hall of Fame, and research from Research → Army Modernization) and any temporary boosts such as VIP.</li>' +
+      '<li><b><a href="#troops">Troops</a></b>: the shared cards are already there. Compare the ones you use with your in-game cards and fix any that differ.</li>' +
+      '<li><b><a href="#monsters">Monsters</a></b>: add the cards of monsters you fight. Save enemies you meet often as monster squads.</li>' +
+      '<li><b><a href="#plan">Plan attack</a></b>: tick who goes (leader, dragon, boosts), set the enemy, enter how many troops you have, then press <b>Recommend an army</b>.</li>' +
+      '<li>Send that army in the game. Change any Send number and press <b>Simulate my edits</b> to try your own version first.</li></ol>' +
+      '<p class="note">Everything you enter stays in this browser. Export a backup now and then on <a href="#data">Data &amp; calibration</a>.</p></div>' +
+      '<div class="card"><h2>Reading the result</h2>' + li([
+        "<b>Chance to win</b> comes first: the planner never trades win chance for fewer losses. Aim for a reliable win (95% or more).",
+        "<b>Average losses</b> is the typical outcome. <b>Luckiest 10% to unluckiest 10%</b> is the range to expect; plan for the high end when losses matter.",
+        "<b>Losses counted as</b> sets what \"fewest losses\" means: number of troops, their cost, or their health.",
+        "<b>First strike</b>: leave it on coin flip unless you know who opens. When the enemy opens, losses land near the unlucky end.",
+        "<b>Search effort</b>: Thorough tries more armies and simulates more battles. Use it for close or costly fights.",
+        "<b>Other armies checked</b> lists runners-up, best first. Press Show to see one."]) + "</div></div>" +
+      '<div class="card"><h2>Tips for accurate estimates</h2><p class="note">When a forecast was off, the cause has always been an input that didn\'t match the battle. Check these before you attack:</p>' + li([
+        "<b>Tick exactly what goes.</b> The right leader, the dragon only if it marches, and boosts only if they're active. The Str × and HP × columns on the Plan tab show the totals in use.",
+        "<b>Check boosts that expire.</b> VIP and boost items can run out while the army marches. If a boost might expire before the battle, untick it.",
+        "<b>Don't enter a bonus twice.</b> Talents, Hall of Fame and research (Research → Army Modernization in the game) are account bonuses; enter them once under Account bonuses, not again on a leader. The planner flags rows that copy an account bonus.",
+        "<b>Enter only what the leader really adds.</b> A leader's bonuses are their equipment, star level and features. A hero screen that shows totals may already include account bonuses.",
+        "<b>Keep cards matching the game.</b> Copy strength, health, feature words and strength-against lines from the in-game card. Monster cards change by tier, so add each tier separately (Banshee I, Banshee II, …).",
+        "<b>Use a comma between strength-against pairs</b>, for example <code>flying 20, melee 45</code>. Fields with a format problem show a warning underneath.",
+        "<b>Tag special monsters.</b> Include <code>epic</code> for epic monsters so Epic Monster Hunter bonuses apply.",
+        "<b>Enter current troop counts.</b> Losses from earlier battles change what you can send.",
+        "<b>Replay a battle</b> when a forecast was off. On <a href=\"#data\">Data &amp; calibration</a>, enter the army, the enemy, who went (leader, dragon, VIP) and what you lost: the planner replays it and shows where its numbers part from the report's. <b>Check one strike</b> then measures that troop."]) +
+      '<p class="note">Not modeled yet: walls and sieges, monster special abilities, battles against players, several captains together. Treat forecasts for those as rough.</p></div>' +
+      '<div class="card" id="report"><h2>Report a problem</h2><p>Found a bug, or a forecast that doesn\'t match a battle report? Please do both:</p><ol class="help">' +
+      '<li><a href="' + ISSUE_URL + '" target="_blank" rel="noopener"><b>Open an issue on GitHub</b></a> (free GitHub account needed). Describe the problem in detail and the steps to recreate it: which tab, which leader, dragon and boosts were ticked, the enemy, and any card you changed.</li>' +
+      '<li>Then send a direct message in the in-game chat to <b>' + CONTACT + '</b> with the issue number (shown at the top of the issue after you submit, for example #12) and a link to the battle report.</li></ol>' +
+      '<p class="note">Issues are public: leave out anything you\'d rather keep private. Your backup file (Export backup file on <a href="#data">Data &amp; calibration</a>) helps with troubleshooting. You can attach it to the issue if you\'re happy for it to be public (it holds your leaders, bonuses and troop counts), or ' + CONTACT + ' may ask you to send it privately when you DM.</p></div>' +
+      '<div class="card"><h2>Moving your data to another device</h2><p>Your data lives only in the browser where you entered it, so a phone and a laptop each keep their own copy. To move it, for example from your phone to your laptop:</p><ol class="help">' +
+      '<li>On the device that has your data, open <a href="#data">Data &amp; calibration</a> and press <b>Export backup file</b>. The browser saves <code>total-battle-planner-YYYYMMDD.json</code> to its downloads (on a phone, check the Files app or the browser\'s Downloads).</li>' +
+      "<li>Get that file onto the other device, any way you like.</li>" +
+      "<li>On the other device, open the planner, go to Data &amp; calibration and choose the file under <b>Import backup file</b>.</li></ol>" +
+      '<p>A few common ways to move the file:</p>' + li([
+        "<b>Cloud storage</b>: save it to iCloud Drive, Google Drive, Dropbox or OneDrive, then open it from the same account on the other device.",
+        "<b>Send it to yourself</b>: email it to yourself, or use a messaging app's note-to-self chat.",
+        "<b>Direct transfer</b>: AirDrop between Apple devices, Nearby Share or Quick Share on Android and Windows, or a USB cable."]) +
+      '<p class="note">How you move the file is up to you. The planner doesn\'t upload your data anywhere, and the file holds your leaders, bonuses and troop counts, so use a method you trust. ' +
+      "<b>Importing replaces everything on the receiving device</b> with what's in the file, so export a backup there first if it has changes you want to keep. The two copies don't stay in sync: repeat this whenever you switch devices.</p></div>" +
+      '<div class="card"><h2>Sharing and backups</h2>' + li([
+        "<b>Backups</b>: Export backup file on Data &amp; calibration now and then, and keep the file somewhere safe. The planner reminds you when a backup is more than a week old.",
+        "<b>Share a troop card</b>: press Copy card on the Troops tab and paste it into an issue on the project's GitHub page.",
+        "<b>Share monsters and squads</b>: on the Monsters tab press Export for the shared list. The file holds no counts, leaders or bonuses."]) + "</div>" +
+      '<div class="card"><h2>How the battle works</h2>' +
+      "<p><b>Damage</b> = alive units × card strength × (strength multiplier + the card's matching \"strength against\" %). A double-damage proc doubles it. Every bonus (leader, dragon, talents, Hall of Fame, research, VIP) adds into the multiplier: 1 + total % ÷ 100.</p>" +
+      "<p><b>Damage stops at the squad it hits</b>; extra is lost. <b>Only whole units die</b>: leftover damage stays on the squad and counts toward the next kill.</p>" +
+      "<p><b>Turn order:</b> sides take turns, each striking with its strongest squad that hasn't struck this round. With equal initiative a coin flip decides round 1; later rounds open with the side that didn't strike last.</p>" +
+      "<p><b>Targeting:</b> each squad hits the enemy squad it can deal the most damage to (bonus included, capped by that squad's health). Ties go to the enemy squad that threatens it most.</p>" +
+      '<p class="note">Checked against real battle reports, which replay strike for strike when the inputs match the battle (run test/run_tests.sh). Not yet checked: walls and sieges, flying units, monster special abilities, battles against players, several captains together.</p></div>';
+  }
+
+  /* ---------- replay a battle report ---------- */
+  var replayResult = null;   // last "Replay and check settings" run; cleared when its inputs change
+  function viewReplay() {
+    var R = state.replay;
+    var troopOpts = state.troops.map(function (t) { return [t.id, t.name]; }), monOpts = state.monsters.map(function (m) { return [m.id, m.name]; });
+    /* Entry order, not tier order: rows follow the battle report as you type it in, and new rows go at the end. */
+    var army = R.army.map(function (r, i) {
+      var b = "replay.army." + i;
+      return "<tr>" + td("Troop", sel(b + ".troopId", troopOpts, "Troop")) + td("Sent", inp(b + ".n", "n", "number", "Sent")) +
+        td("Lost (optional)", inp(b + ".lost", "n", "number", "Lost")) + td("", delBtn(b)) + "</tr>";
+    }).join("");
+    var enemy = R.enemy.map(function (r, i) {
+      var b = "replay.enemy." + i;
+      return "<tr>" + td("Monster", sel(b + ".monsterId", monOpts, "Monster")) + td("Count", inp(b + ".count", "n", "number", "Count")) + td("", delBtn(b)) + "</tr>";
+    }).join("");
+    return '<div class="card" id="replayCard"><h2>Replay a battle</h2>' +
+      '<p class="note">Enter exactly what a battle report shows: your squads, the enemy, who went into the battle and who struck first. The planner replays the battle and compares its losses with the report. ' +
+      "If they differ, a bonus value or a card is off, and the strike-by-strike list shows where.</p>" +
+      '<div class="grid2"><div><h3>Your army</h3><div class="scroll"><table class="stack"><thead><tr><th>Troop</th><th>Sent</th><th>Lost (optional)</th><th></th></tr></thead><tbody>' +
+      (army || '<tr><td colspan="4" class="note">No troops yet.</td></tr>') + "</tbody></table></div>" +
+      '<div class="row"><button data-act="replay-add-troop">Add troop</button>' + (lastResult ? '<button data-act="replay-from-plan-army">Use the recommended army</button>' : "") + "</div></div>" +
+      '<div><h3>Enemy</h3><div class="scroll"><table class="stack"><thead><tr><th>Monster</th><th>Count</th><th></th></tr></thead><tbody>' +
+      (enemy || '<tr><td colspan="3" class="note">No monsters yet.</td></tr>') + "</tbody></table></div>" +
+      '<div class="row"><button data-act="replay-add-monster">Add monster</button>' + (state.plan.enemy.length ? '<button data-act="replay-from-plan-enemy">Copy the Plan tab\'s enemy</button>' : "") + "</div></div></div>" +
+      "<h3>Who went into the battle</h3><div class=\"checks\">" + state.leaders.map(function (l) {
+        return '<label class="chk"><input type="checkbox" id="rl-' + esc(l.id) + '" data-act="replay-toggle-leader" data-id="' + esc(l.id) + '"' + (R.leaderIds.indexOf(l.id) >= 0 ? " checked" : "") + "> " + esc(l.name) + "</label>";
+      }).join("") +
+      '<label class="chk"><input type="checkbox" id="f-replay-dragon" data-bind="replay.dragon" data-bool="1"' + (R.dragon ? " checked" : "") + "> " + esc(state.dragon.name || "Dragon") + "</label>" +
+      state.temps.map(function (t) {
+        return '<label class="chk"><input type="checkbox" id="rt-' + esc(t.id) + '" data-act="replay-toggle-temp" data-id="' + esc(t.id) + '"' + (R.tempIds.indexOf(t.id) >= 0 ? " checked" : "") + "> " + esc(t.name) + "</label>";
+      }).join("") + "</div>" +
+      '<p class="note">Tick the leader, dragon and boosts (such as VIP) the report shows were active in the battle. ' + (state.temps.length ? "" : 'Boosts you add on <a href="#leaders">Leaders, dragon &amp; bonuses</a> appear here too. ') + "</p>" +
+      '<div class="row"><label>First strike ' + sel("replay.first", [["A", "I struck first"], ["D", "Enemy struck first"]], "First strike") + "</label>" +
+      "<label>Result " + sel("replay.result", [["", "Not entered"], ["won", "I won"], ["lost", "I lost"]], "Result") + "</label>" +
+      "<label>Troops I lost in total " + inp("replay.lost", "n", "number", "Troops lost in total") + "</label></div>" +
+      '<p class="note">Sent is each squad\'s size at the start of the report. Enter the total lost, or the Lost column for every squad (more precise). ' +
+      "Replays assume no double-damage strikes; if the report shows one, expect a small difference.</p>" +
+      '<div class="row"><button data-act="replay-run">Replay the battle</button></div><div id="replayOut">' + replayHTML() + "</div></div>";
+  }
+  function replayHTML() {
+    var res = replayResult; if (!res) return "";
+    if (res.error) return '<div class="error">' + esc(res.error) + "</div>";
+    var r = res.replay, rep = res.report, used = TB.describeSettings(state, res.settings, true);
+    var head;
+    if (res.exact) head = '<div class="good-box"><b>The replay matches the report exactly.</b> The planner\'s bonuses and cards are right for this battle (' + esc(used) + ").</div>";
+    else head = '<div class="banner"><b>The replay doesn\'t match the report' + (rep.total != null ? ": " + fmt(r.lost) + " lost in the replay, " + fmt(rep.total) + " in the report" : "") +
+      (res.wrongResult ? (rep.total != null ? ", and" : ":") + " the replay " + (r.won ? "wins" : "loses") : "") + ".</b> " +
+      "Replayed with " + esc(used) + ". Since that is what the report shows, the difference is in a number: a bonus that is missing, entered twice or out of date (leader equipment, dragon, talents, Hall of Fame, research, boosts), a card's stats, or a double-damage strike in the report. " +
+      'Compare the strike list below with the report: the first strike that differs shows which troop to look at, and <b>Check one strike</b> above measures it.</div>';
+    var rows = TB.replayRows(state, state.replay).army;
+    var squads = rows.map(function (row, i) {
+      var t = state.troops.filter(function (x) { return x.id === row.troopId; })[0], v = rep.perSquad[i];
+      return "<tr>" + td("Troop", esc(t.name)) + td("Sent", fmt(row.n), "num") + (rep.anyPerSquad ? td("Report", v != null ? fmt(v) : "", "num") : "") +
+        td("Replay", fmt(r.lostBy[i]), "num") + (rep.anyPerSquad ? td("Difference", v != null ? (r.lostBy[i] - v > 0 ? "+" : "") + fmt(r.lostBy[i] - v) : "", "num") : "") + "</tr>";
+    }).join("");
+    var n = 0, log = r.log.map(function (e) {
+      if (e.round) return '<li class="rnd"><span></span><span>Round ' + e.round + "</span></li>";
+      return '<li class="' + (e.side === "D" ? "d" : "") + '"><span>' + (++n) + ".</span><span>" + esc(e.s) + " (" + fmt(e.n) + ") → " + esc(e.t) + ": " + fmt(e.dealt) +
+        " damage, " + fmt(e.kills) + " killed" + (e.wiped ? ", squad wiped out" : "") + "</span></li>";
+    }).join("") + '<li class="rnd"><span></span><span>' + (r.won ? "You win" : "You lose") + "</span></li>";
+    return head + "<h3>Losses by squad</h3>" +
+      '<div class="scroll"><table class="stack"><thead><tr><th>Troop</th><th>Sent</th>' + (rep.anyPerSquad ? "<th>Report</th>" : "") + "<th>Replay</th>" + (rep.anyPerSquad ? "<th>Difference</th>" : "") +
+      "</tr></thead><tbody>" + squads + "</tbody></table></div>" +
+      "<details" + (res.exact ? "" : " open") + "><summary>Strike by strike, to compare with the report</summary><ol class=\"log\">" + log + "</ol></details>";
+  }
+  function runReplay() {
+    var R = state.replay, rows = TB.replayRows(state, R), rep = TB.reportLosses(state, R);
+    if (!rows.army.length || !rows.enemy.length) replayResult = { error: "Enter at least one troop and one monster, each with a count." };
+    else if (rep.total == null && !rep.anyPerSquad && !R.result) replayResult = { error: "Enter what the report shows you lost: the total, or the Lost column for your squads." };
+    else replayResult = TB.compareReplay(state, R);
+    $("replayOut").innerHTML = replayHTML();
+    alignHeads($("replayOut"));
+  }
+
   function viewData() {
     var tOpts = [];
     state.troops.forEach(function (t, i) { if (count(t.id) > 0) tOpts.push([i, t.name]); });
     if (!tOpts.length) tOpts = state.troops.map(function (t, i) { return [i, t.name]; });
     return '<div class="grid2"><div class="card"><h2>Backup</h2><p>Your leaders, bonuses, troop counts, monster squads and card changes are saved in this browser automatically. They never go into the shared project files. Export a file to keep a copy or to move to another browser.</p>' +
-      '<p class="note">Keep backups out of the repo: the <code>private/</code> folder is ignored by git. To pre-fill a fresh browser, put your data in <code>js/local-seed.js</code> (also ignored; see <code>js/local-seed.example.js</code>).</p>' +
       '<div class="row"><button data-act="export">Export backup file</button><label class="chk" style="cursor:pointer">Import backup file <input type="file" id="importFile" accept=".json,application/json" style="width:auto;min-height:0"></label></div>' +
       '<p class="note"><b>' + esc(backupLine()) + "</b> " + esc(persistText()) + "</p>" +
       (persist.status === "not-kept" || persist.status === "unknown" ? '<div class="row"><button data-act="ask-persist">Ask the browser to keep my data</button></div>' : "") +
       '<div class="row"><button class="x" data-act="reset">Reset everything to the starting data</button></div><div id="dataMsg"></div></div>' +
-      '<div class="card"><h2>Check a battle report</h2><p class="note">Compares what a report shows with what the planner predicts for the leaders and boosts ticked on the Plan attack tab. A gap means a bonus is missing or out of date.</p>' +
+      '<div class="card"><h2>Check one strike</h2><p class="note">Compares one strike from a report with what the planner predicts for the leaders and boosts ticked on the Plan attack tab. A gap means a bonus is missing or out of date.</p>' +
       '<div class="calc"><label>Troop<select id="cal-troop">' + opts(tOpts, 0) + "</select></label>" +
       '<label>Squad size when it struck<input id="cal-n" type="number" step="1" inputmode="decimal"></label>' +
       '<label>Damage dealt<input id="cal-dmg" type="number" step="any" inputmode="decimal"></label>' +
@@ -431,12 +568,7 @@
       '<label>Damage taken in one hit<input id="cal-taken" type="number" step="any" inputmode="decimal"></label>' +
       '<label>Units lost to that hit<input id="cal-lost" type="number" step="1" inputmode="decimal"></label></div>' +
       '<div class="out" id="cal-out"></div></div></div>' +
-      '<div class="card"><h2>How the battle works</h2>' +
-      "<p><b>Damage</b> = alive units × card strength × (strength multiplier + the card's matching \"strength against\" %). A double-damage proc doubles it. Every bonus (leader, dragon, talents, Hall of Fame, research, VIP) adds into the multiplier: 1 + total % ÷ 100.</p>" +
-      "<p><b>Damage stops at the squad it hits</b>; extra is lost. <b>Only whole units die</b>: leftover damage stays on the squad and counts toward the next kill.</p>" +
-      "<p><b>Turn order:</b> sides take turns, each striking with its strongest squad that hasn't struck this round. With equal initiative a coin flip decides round 1; later rounds open with the side that didn't strike last.</p>" +
-      "<p><b>Targeting:</b> each squad hits the enemy squad it can deal the most damage to (bonus included, capped by that squad's health). Ties go to the enemy squad that threatens it most.</p>" +
-      '<p class="note">Fitted to two real battle reports, which replay to within a few points of damage (run test/run_tests.sh). Not yet checked: walls and sieges, flying units, monster special abilities, battles against players, several captains together.</p></div>';
+      viewReplay();
   }
 
   function updateCal() {
@@ -468,7 +600,7 @@
       case "toggle-leader": toggleIn(p.leaderIds, btn.dataset.id, btn.checked); break;
       case "toggle-temp": toggleIn(p.tempIds, btn.dataset.id, btn.checked); break;
       case "toggle-exclude": if (btn.checked) delete p.exclude[btn.dataset.id]; else p.exclude[btn.dataset.id] = true; break;
-      case "del": var r = parentOf(path); r.arr.splice(r.idx, 1); break;
+      case "del": var r = parentOf(path); r.arr.splice(r.idx, 1); if (path.indexOf("replay.") === 0) replayResult = null; break;
       case "del-confirm":
         if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = "Click again to remove"; return; }
         removeItem(path); break;
@@ -488,6 +620,14 @@
       case "load-squad": var sq = state.targets.filter(function (x) { return x.id === btn.dataset.id; })[0];
         if (sq) { p.enemy = JSON.parse(JSON.stringify(sq.squads)); markStale(); save(); location.hash = "#plan"; } return;
       case "export-shared": exportShared(); return;
+      case "replay-add-troop": state.replay.army.push({ troopId: (state.troops.filter(function (t) { return count(t.id) > 0; })[0] || state.troops[0] || {}).id || "", n: "", lost: "" }); replayResult = null; break;
+      case "replay-add-monster": state.replay.enemy.push({ monsterId: state.monsters[0] ? state.monsters[0].id : "", count: "" }); replayResult = null; break;
+      case "replay-from-plan-enemy": state.replay.enemy = JSON.parse(JSON.stringify(p.enemy)); replayResult = null; break;
+      case "replay-from-plan-army": if (lastResult) state.replay.army = lastResult.P.troops.map(function (t, i) { return { troopId: t.def.id, n: lastResult.current.x[i], lost: "" }; })
+        .filter(function (r) { return r.n > 0; }); replayResult = null; break;
+      case "replay-run": runReplay(); return;
+      case "replay-toggle-leader": toggleIn(state.replay.leaderIds, btn.dataset.id, btn.checked); replayResult = null; break;
+      case "replay-toggle-temp": toggleIn(state.replay.tempIds, btn.dataset.id, btn.checked); replayResult = null; break;
       case "optimize": runOptimize(); return;
       case "cancel": if (running) running.cancel = true; return;
       case "resim": resim(); return;
@@ -619,6 +759,7 @@
     if (d.bind) {
       var v = d.bool ? t.checked : d.num ? (t.value === "" ? "" : Number(t.value)) : t.value;
       setPath(d.bind, v);
+      if (d.bind.indexOf("replay.") === 0 && replayResult) { replayResult = null; var ro = $("replayOut"); if (ro) ro.innerHTML = '<p class="note">Inputs changed: press Replay the battle again.</p>'; }
       var m = /^(troops|monsters|targets)\.(\d+)\./.exec(d.bind);
       if (m && TB.sharedCard(m[1], state[m[1]][Number(m[2])].id)) state[m[1]][Number(m[2])].edited = true;
       markStale(); save();

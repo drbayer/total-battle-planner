@@ -44,6 +44,12 @@ shows a reminder with an **Export backup now** button.
 When `js/gamedata.js` gains cards, they appear in your list automatically. Shared cards you haven't edited
 follow updates; cards you edited keep your values (marked *changed*, with **Undo my changes**).
 
+## Reporting a problem
+
+Open an issue with the [Report a problem](https://github.com/drbayer/total-battle-planner/issues/new?template=problem.yml)
+template, then DM **Bogenbroom** in the Total Battle in-game chat with the issue number and a link to the battle
+report. The **Help & tips** tab in the app says the same. See CONTRIBUTING.md for details.
+
 ## Publishing monsters and monster squads
 
 Monsters and squads you add stay in your browser until you publish them:
@@ -70,7 +76,8 @@ Pushes to `main` deploy to https://totalbattle.eternalstench.net (also https://t
 1. **Leaders, dragon & bonuses**: enter each hero and captain once: leadership, authority and dominance caps,
    plus equipment, star level and feature bonuses. Enter your dragon's army strength and health bonuses (also against players) and what it adds to leadership,
    authority and dominance; then your account-wide bonuses
-   (hero talents, Hall of Fame, research) and any temporary boosts (VIP, boost items).
+   (hero talents, Hall of Fame, and research from **Research → Army Modernization** in the game) and any
+   temporary boosts (VIP, boost items).
 2. **Troops**: the shared cards are already there. Check the ones you use against your in-game cards and edit
    any that differ.
 3. **Monsters**: add enemy monster cards as you meet new monsters. Saved monster squads (enemies you can load
@@ -81,6 +88,8 @@ Pushes to `main` deploy to https://totalbattle.eternalstench.net (also https://t
    - Search effort: *Quick* (under a second), *Normal* (a few seconds), *Thorough* (tens of seconds).
      For close fights use Thorough.
    - You can edit the recommended numbers and press **Simulate my edits** to check your own variation.
+
+The **Help & tips** tab in the app covers the same steps, how to read a result and how to keep estimates accurate.
 
 Everything is saved in the browser automatically (localStorage key `tb-planner-v1`).
 
@@ -110,14 +119,18 @@ modelled; "strength doubled against players" is applied as ×2 to strength), sev
 (caps and bonuses are assumed to add), and unequal initiative. Wiki cards for tiers above III haven't been
 checked against in-game cards. Mounted guardsmen above tier III are given the 5% double-damage chance seen
 on the Rider I–III cards, which the wiki doesn't list.
-Each new battle report is a chance to check these: the **Check a battle report** tool on the Data tab
-compares a report's numbers with the planner's predictions.
+Each new battle report is a chance to check these. On the Data tab, **Replay a battle** takes exactly what a
+report shows (the army, the enemy, who went: leader, dragon, boosts such as VIP, who struck first, and what you
+lost), replays the battle and compares the losses squad by squad. A difference means a bonus value or a card is
+off; the strike-by-strike list shows where the replay and the report part, and **Check one strike** compares a
+single strike's numbers with the planner's prediction to find which troop is off.
 
 ## Files
 
 - `index.html`, `css/style.css`, `favicon.ico`, `404.html`, `403.html`: page
 - `js/sim.js`: combat engine and bonus math
 - `js/optimizer.js`: army search
+- `js/replay.js`: replays a battle report and compares it with the report's losses
 - `js/gamedata.js`: shared troop and monster cards (see CONTRIBUTING.md)
 - `js/data.js`: starting state, loading and upgrading saved data
 - `tools/merge_gamedata.py`: merges exported monsters and squads into `js/gamedata.js`

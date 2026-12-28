@@ -4,16 +4,24 @@
 var out = typeof print === "function" ? print : console.log;
 if (typeof require === "function") {
   var fs = require("fs"), vm = require("vm");
-  ["js/sim.js", "js/gamedata.js", "js/local-seed.js", "js/data.js", "js/optimizer.js"].forEach(function (f) {
+  ["js/sim.js", "js/gamedata.js", "js/local-seed.js", "js/data.js", "js/optimizer.js", "js/replay.js"].forEach(function (f) {
     if (f === "js/local-seed.js" && !fs.existsSync(f)) return;
     vm.runInThisContext(fs.readFileSync(f, "utf8"), { filename: f });
   });
 } else {
   load("js/sim.js"); load("js/gamedata.js");
   try { load("js/local-seed.js"); } catch (e) { /* personal file is optional */ }
-  load("js/data.js"); load("js/optimizer.js");
+  load("js/data.js"); load("js/optimizer.js"); load("js/replay.js");
 }
 var ok = true;
+// Every script the page loads must parse; js/app.js needs a browser to run, so it is only parsed, not run.
+(function () {
+  var read = typeof require === "function" ? function (f) { return require("fs").readFileSync(f, "utf8"); } : readFile;
+  var files = ["js/sim.js", "js/gamedata.js", "js/data.js", "js/optimizer.js", "js/replay.js", "js/app.js"], bad = [];
+  files.forEach(function (f) { try { new Function(read(f)); } catch (e) { bad.push(f + ": " + e.message); } });
+  out("Page scripts parse: " + (bad.length ? bad.join("; ") : "all " + files.length + " ok"));
+  if (bad.length) ok = false;
+})();
 function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } }
 
 // Shared cards: unique ids, sane numbers, no personal fields.
@@ -44,7 +52,7 @@ function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } 
   expect(!s.troops.some(function (t) { return "available" in t; }), "no counts left in cards");
   expect(rider.edited && rider.str === 111, "edited card kept");
   expect(!s.troops.filter(function (t) { return t.id === "spearman-i"; })[0].edited, "unchanged card follows shared list");
-  expect(s.plan.enemy[0].monsterId === "ghoul" && s.targets[0].squads[0].monsterId === "ghoul" && s.plan.exclude["rider-i"], "ids remapped");
+  expect(s.plan.enemy[0].monsterId === "ghoul" && s.targets.filter(function (t) { return t.id === "P1"; })[0].squads[0].monsterId === "ghoul" && s.plan.exclude["rider-i"], "ids remapped");
   expect(s.troops.length === TB.GAME.troops.length + 1, "all shared cards present");
   out("Upgrade from version 1: " + (ok ? "ok" : "problems above"));
 })();
@@ -71,6 +79,33 @@ function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } 
   expect(r.best.stats.win > 0.99, "optimizer on public data");
 })();
 
+// Replay a battle: uses exactly the leader, dragon and boosts ticked for the report, and compares the losses.
+(function () {
+  var st = TB.migrateState(JSON.parse(JSON.stringify({ version: TB.STATE_VERSION,
+    leaders: [{ id: "L1", name: "Hero", kind: "hero", caps: { leadership: 9000, authority: 0, dominance: 0 }, bonuses: [{ label: "Eq", target: "army", stat: "str", value: 10 }] },
+              { id: "L2", name: "Captain", kind: "captain", caps: { leadership: 4000, authority: 0, dominance: 0 }, bonuses: [{ label: "F", target: "guardsman", stat: "hp", value: 25 }] }],
+    dragon: { name: "Dragon", str: 24, hp: 24, strP: 0, hpP: 0, caps: { leadership: 0, authority: 0, dominance: 0 }, capsUnit: "points", bonuses: [] },
+    temps: [{ id: "T1", name: "VIP", bonuses: [{ label: "VIP", target: "army", stat: "hp", value: 3 }] }],
+    plan: { leaderIds: ["L1"], dragon: true, tempIds: [], enemy: [] } })));
+  var rep = { army: [{ troopId: "spearman-iii", n: 1600, lost: "" }, { troopId: "archer-iii", n: 400, lost: "" }, { troopId: "rider-iii", n: 70, lost: "" }],
+    enemy: [{ monsterId: "ghoul", count: 4000 }, { monsterId: "necromancer-ii", count: 200 }], first: "D", lost: "", result: "", leaderIds: ["L1"], dragon: true, tempIds: [] };
+  var truth = TB.replayBattle(st, rep, { leaderIds: ["L1"], dragon: false, tempIds: ["T1"], first: "D" });
+  rep.lost = truth.lost;
+  var r = TB.compareReplay(st, rep);
+  expect(truth.lost > 0, "replay loses troops");
+  expect(!r.exact && r.settings.dragon === true && r.settings.tempIds.length === 0, "ticks used as given; wrong ticks show a mismatch");
+  rep.dragon = false; rep.tempIds = ["T1"];
+  st.plan.dragon = true; st.plan.tempIds = [];
+  var r1 = TB.compareReplay(st, rep);
+  expect(r1.exact && r1.replay.log.filter(function (e) { return !e.round; })[0].side === "D", "right ticks match exactly, enemy opens");
+  rep.army.forEach(function (a, i) { a.lost = truth.lostBy[i]; }); rep.lost = "";
+  var r2 = TB.compareReplay(st, rep);
+  expect(r2.exact && r2.report.total === truth.lost, "per-squad losses");
+  rep.army[0].lost = truth.lostBy[0] + 5;
+  expect(TB.compareReplay(st, rep).diff === 5, "per-squad difference counted");
+  out("Replay a battle: " + (ok ? "ok" : "problems above"));
+})();
+
 if (!TB.LOCAL_SEED) out("Battle report replays: skipped (they need your personal js/local-seed.js)");
 else (function () {
 
@@ -82,19 +117,21 @@ function army(plan, list, st) {
   var bon = TB.collectBonuses(st, plan);
   return list.map(function (p) { var t = troop(p[0], st); return TB.makeSquad(t, p[1], "A", TB.troopMultipliers(t, bon, "monster")); });
 }
-/* A replay can record what was different at the time of the battle (context): dragon values, extra monster
- * cards, leader cards. They are applied to a copy of the seed data for that replay only. */
+/* A replay can record what was different at the time of the battle (context): dragon values, account bonuses,
+ * extra monster cards, leader cards. They are applied to a copy of the seed data for that replay only. */
 function withContext(ctx) {
   var st = JSON.parse(JSON.stringify(S));
   if (!ctx) return st;
   if (ctx.dragon) Object.assign(st.dragon, ctx.dragon);
+  if (ctx.account) st.account = JSON.parse(JSON.stringify(ctx.account));
   (ctx.monsters || []).forEach(function (m) { st.monsters.push(m); });
   (ctx.leaders || []).forEach(function (l) { st.leaders = st.leaders.filter(function (x) { return x.id !== l.id; }).concat([l]); });
   return st;
 }
 var ABBR = { "Spearman III": "SpIII", "Spearman II": "SpII", "Spearman I": "SpI", "Archer III": "ArIII", "Archer II": "ArII", "Archer I": "ArI",
   "Rider III": "RiIII", "Rider II": "RiII", "Rider I": "RiI", "Catapult II": "CaII", "Catapult I": "CaI", "Water Elemental III": "WE",
-  "Epic Monster Hunter VI": "EMH", "Swordsman I": "Sw", "Legionary VI": "Leg", "Ghoul": "Gh", "Necromancer II": "Ne", "Dark Rider IV": "DR", "Banshee I": "Ba" };
+  "Epic Monster Hunter VI": "EMH", "Swordsman I": "Sw", "Legionary VI": "Leg", "Ghoul": "Gh", "Necromancer II": "Ne", "Dark Rider IV": "DR", "Banshee I": "Ba",
+  "Fiend": "Fi", "Horned Demon II": "HD", "Cerberus": "Ce", "Cerberus IV": "Ce", "Arbalester VI": "Arb" };
 function ab(n) { return ABBR[n] || (n.indexOf("Monster from") === 0 ? "Mon" : n); }
 
 function check(title, A, D, first, procSteps, expected) {

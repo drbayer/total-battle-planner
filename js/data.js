@@ -23,6 +23,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
       counts: {},                        // troop id -> how many you have
       deleted: { troops: {}, monsters: {}, targets: {} },
       targets: [],
+      replay: { army: [], enemy: [], first: "A", lost: "", result: "", leaderIds: [], dragon: false, tempIds: [] },   // Data tab: a battle report to replay
       plan: {
         leaderIds: ["L1"], dragon: false, tempIds: [], battle: "monster", first: "coin",
         metric: "cost", effort: "normal", enemy: [], exclude: {}, showAll: false
@@ -60,9 +61,10 @@ var TB = typeof TB !== "undefined" ? TB : {};
       (s[kind] || []).forEach(function (c) {
         if (TB.sharedCard(kind, c.id) || String(c.name).toLowerCase() !== key) return;
         var old = c.id; c.id = g.id; ids[g.id] = true;
+        if (kind === "troops" && s.replay) s.replay.army.forEach(function (r) { if (r.troopId === old) r.troopId = g.id; });
         if (kind === "troops") { if (old in s.counts) { s.counts[g.id] = s.counts[old]; delete s.counts[old]; } if (s.plan.exclude[old]) { s.plan.exclude[g.id] = true; delete s.plan.exclude[old]; } }
         if (kind === "monsters") {
-          [s.plan.enemy].concat((s.targets || []).map(function (t) { return t.squads; })).forEach(function (list) {
+          [s.plan.enemy, s.replay ? s.replay.enemy : []].concat((s.targets || []).map(function (t) { return t.squads; })).forEach(function (list) {
             list.forEach(function (q) { if (q.monsterId === old) q.monsterId = g.id; });
           });
         }
@@ -127,6 +129,11 @@ var TB = typeof TB !== "undefined" ? TB : {};
     if (!s.deleted.troops) s.deleted.troops = {};
     if (!s.deleted.monsters) s.deleted.monsters = {};
     if (!s.deleted.targets) s.deleted.targets = {};
+    /* Replays saved before the who-went checkboxes start from the Plan tab's ticks. */
+    if (!s.replay.leaderIds) s.replay.leaderIds = s.plan.leaderIds.slice();
+    if (s.replay.dragon == null) s.replay.dragon = !!s.plan.dragon;
+    if (!s.replay.tempIds) s.replay.tempIds = s.plan.tempIds.slice();
+    if (s.replay.first !== "D") s.replay.first = "A";
     return TB.syncCatalog(s);
   };
   TB.STATE_VERSION = VERSION;

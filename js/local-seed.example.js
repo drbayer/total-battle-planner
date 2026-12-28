@@ -4,7 +4,8 @@
  * somewhere private (the private/ folder is gitignored). */
 var TB = typeof TB !== "undefined" ? TB : {};
 TB.LOCAL_SEED = {
-  // Apply to every attack: hero talents, Hall of Fame, research. target: see "Applies to" in the app.
+  // Apply to every attack: hero talents, Hall of Fame, research (Research -> Army Modernization in the game).
+  // target: see "Applies to" in the app.
   account: [
     { label: "Talents", target: "guardsman", stat: "str", value: 20 }
   ],

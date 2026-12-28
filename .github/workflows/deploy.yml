@@ -33,7 +33,7 @@ jobs:
         mkdir -p _site/js
         cp index.html 404.html 403.html favicon.ico _site/
         cp -R css _site/
-        cp js/sim.js js/gamedata.js js/data.js js/optimizer.js js/app.js _site/js/
+        cp js/sim.js js/gamedata.js js/data.js js/optimizer.js js/replay.js js/app.js _site/js/
         # index.html loads an optional personal seed; serve an empty one so the request doesn't 404.
         echo '/* No personal seed on the hosted site: each visitor'"'"'s data stays in their own browser. */' > _site/js/local-seed.js
 
