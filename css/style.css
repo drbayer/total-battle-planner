@@ -97,3 +97,4 @@ input.bad{border-color:#d9a43a}
 .banner button,.good-box button{margin-left:6px}
 details{margin-top:12px}details summary{cursor:pointer;font-weight:700;padding:6px 0}
 th.num{text-align:end}
+.log label.chk.dbl{display:inline-flex;gap:4px;padding:0 6px;margin-left:8px;font-size:.85em;vertical-align:middle}

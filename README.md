@@ -123,7 +123,9 @@ Each new battle report is a chance to check these. On the Data tab, **Replay a b
 report shows (the army, the enemy, who went: leader, dragon, boosts such as VIP, who struck first, and what you
 lost), replays the battle and compares the losses squad by squad. A difference means a bonus value or a card is
 off; the strike-by-strike list shows where the replay and the report part, and **Check one strike** compares a
-single strike's numbers with the planner's prediction to find which troop is off.
+single strike's numbers with the planner's prediction to find which troop is off. Double-damage strikes are luck:
+tick **Double** on each strike the report shows as double damage, and the replay doubles exactly those strikes
+(and no others), so it follows the real battle from there on.
 
 ## Files
 

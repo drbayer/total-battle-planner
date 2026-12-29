@@ -114,14 +114,25 @@
   }
   function cmpTierName(a, b) { return tierOf(a) - tierOf(b) || cmpText(a, b); }
   /* Indexes of arr in display order (tier, then name); the indexes keep edit paths pointing at the right item. */
-  function sortedIdx(arr, nameOf) { return arr.map(function (x, i) { return i; }).sort(function (i, j) { return cmpTierName(nameOf(arr[i]), nameOf(arr[j])); }); }
+  /* Rows added on this visit to the tab stay at the end, next to their Add button, until you leave the tab; then they sort in. */
+  var pinned = new Set();
+  function sortedIdx(arr, nameOf) {
+    var idx = arr.map(function (x, i) { return i; });
+    return idx.filter(function (i) { return !pinned.has(arr[i]); }).sort(function (i, j) { return cmpTierName(nameOf(arr[i]), nameOf(arr[j])); })
+      .concat(idx.filter(function (i) { return pinned.has(arr[i]); }));
+  }
+  /* The filter hides rows by their data-q text; a row being filled in has none, so it never vanishes while you type. */
+  function qAttr(item, text) { return pinned.has(item) ? "" : ' data-q="' + esc(text) + '"'; }
+  /* Adds a row, pins it at the end and, after the page redraws, puts the cursor in its first field. */
+  var focusNew = null;
+  function addPinned(arr, item, field) { arr.push(item); pinned.add(item); focusNew = field ? { arr: arr, item: item, field: field } : null; }
   function monsterName(id) { var m = monsterById(id); return m ? m.name : "?"; }
   /* Drop-downs are alphabetical. */
   function opts(list, cur) { return list.slice().sort(function (a, b) { return cmpText(a[1], b[1]); }).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
-  function inp(path, cls, type, label) {
+  function inp(path, cls, type, label, placeholder) {
     var v = getPath(path);
     return '<input id="' + idOf(path) + '" class="' + (cls || "") + '" data-bind="' + path + '"' + (type === "number" ? ' type="number" step="any" inputmode="decimal" data-num="1"' : ' type="text"') +
-      ' value="' + esc(v) + '" aria-label="' + esc(label || "") + '">';
+      ' value="' + esc(v) + '" aria-label="' + esc(label || "") + '"' + (placeholder ? ' placeholder="' + esc(placeholder) + '"' : "") + ">";
   }
   /* Feature and "strength against" inputs, with a live format warning underneath. */
   function knownWords() {
@@ -206,6 +217,17 @@
     if (v === "data") updateCal();
     Object.keys(filters).forEach(applyFilter);
     alignHeads();
+    if (focusNew) {
+      var fi = focusNew.arr.indexOf(focusNew.item), path = fi >= 0 && pathOf(focusNew.arr), f = path && $(idOf(path + "." + fi + "." + focusNew.field));
+      focusNew = null;
+      if (f) { f.focus(); f.scrollIntoView({ block: "center" }); }
+    }
+  }
+  function pathOf(arr) {
+    if (arr === state.monsters) return "monsters";
+    if (arr === state.troops) return "troops";
+    if (arr === state.plan.enemy) return "plan.enemy";
+    return null;
   }
 
   function viewPlan() {
@@ -223,7 +245,9 @@
       var b = "plan.enemy." + i;
       return "<tr>" + td("Monster", sel(b + ".monsterId", monOpts, "Monster")) + td("Count", inp(b + ".count", "n", "number", "Count")) + td("", delBtn(b)) + "</tr>";
     }).join("");
-    var presets = '<option value="">Load a monster squad…</option>' + opts(state.targets.map(function (t) { return [t.id, t.name]; }), "");
+    var match = matchSquad(p.enemy);
+    syncSquadName(match);
+    var presets = '<option value="">Load a monster squad…</option>' + opts(state.targets.map(function (t) { return [t.id, t.name]; }), match ? match.id : "");
     var owned = state.troops.filter(function (t) { return count(t.id) > 0; }).length;
     var troopRows = sortedIdx(state.troops, function (t) { return t.name; }).map(function (i) { return state.troops[i]; })
       .filter(function (t) { return p.showAll || count(t.id) > 0; }).map(function (t) {
@@ -240,7 +264,9 @@
       '<div class="card"><h2>Enemy</h2><div class="row" style="margin-top:0"><select id="presetSel" aria-label="Monster squads">' + presets + "</select></div>" +
       '<div class="scroll"><table class="stack"><thead><tr><th>Monster</th><th>Count</th><th></th></tr></thead><tbody>' + (enemyRows || '<tr><td colspan="3" class="note">No enemy squads yet.</td></tr>') + "</tbody></table></div>" +
       '<div class="row"><button data-act="add-enemy">Add enemy squad</button></div>' +
-      '<div class="row"><input id="presetName" type="text" placeholder="Name, e.g. Rare undead 13" style="flex:1 1 200px;width:auto" aria-label="Name for this enemy"><button data-act="save-preset">Save as a monster squad</button></div>' +
+      '<div class="row"><label style="flex:1 1 200px">Squad name <input id="presetName" type="text" value="' + esc(squadName.text) + '" placeholder="Name, e.g. Rare undead 13" aria-label="Squad name"></label>' +
+      '<button data-act="save-preset">Save as a monster squad</button></div><div id="presetMsg"></div>' +
+      '<p class="note">The name shows when the enemy matches a saved monster squad. Change the monsters and it clears; type a name to save them as a new squad.</p>' +
       '<div class="row"><label>Battle ' + sel("plan.battle", [["monster", "Against monsters"], ["player", "Against a player"]], "Battle type") + "</label>" +
       "<label>First strike " + sel("plan.first", [["coin", "Coin flip (equal initiative)"], ["A", "Me"], ["D", "Enemy"]], "First strike") + "</label></div>" +
       '<p class="note">New monster? Add its card on the <a href="#monsters">Monsters</a> tab first.</p></div></div>' +
@@ -259,8 +285,48 @@
       '<div id="results"></div>';
   }
 
+  /* ---------- monster squad name on the Plan tab ---------- */
+  /* What's typed in the Squad name field; auto means it was filled in from a matching saved squad. */
+  var squadName = { text: "", auto: false };
+  function squadKey(list) {
+    var m = {};
+    (list || []).forEach(function (r) { var c = Number(r.count) || 0; if (r.monsterId && c > 0) m[r.monsterId] = (m[r.monsterId] || 0) + c; });
+    return Object.keys(m).sort().map(function (k) { return k + ":" + m[k]; }).join("|");
+  }
+  /* The saved squad with exactly these monsters and counts (order and empty rows ignored), or null. */
+  function matchSquad(enemy) {
+    var k = squadKey(enemy);
+    return k ? state.targets.filter(function (t) { return squadKey(t.squads) === k; })[0] || null : null;
+  }
+  function syncSquadName(match) {
+    if (match) squadName = { text: match.name, auto: true };
+    else if (squadName.auto) squadName = { text: "", auto: false };
+  }
+  function updateSquadName() {
+    var match = matchSquad(state.plan.enemy), f = $("presetName"), sl = $("presetSel");
+    syncSquadName(match);
+    if (f && f.value !== squadName.text) f.value = squadName.text;
+    if (sl) sl.value = match ? match.id : "";
+  }
+  function savePreset(btn) {
+    var p = state.plan, name = squadName.text.trim(), msg = $("presetMsg");
+    function say(t, cls) { msg.innerHTML = '<div class="' + (cls || "error") + '">' + esc(t) + "</div>"; }
+    if (!name) { say("Type a name for this monster squad first."); $("presetName").focus(); return; }
+    if (!squadKey(p.enemy)) { say("Add at least one monster with a count first."); return; }
+    var same = state.targets.filter(function (t) { return t.name.trim().toLowerCase() === name.toLowerCase(); })[0];
+    var match = matchSquad(p.enemy);
+    if (match) { say(match === same ? "Already saved as " + match.name + "." : "These monsters are already saved as " + match.name + ".", "note"); return; }
+    if (same) {
+      if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = "Click again to replace " + same.name; return; }
+      same.squads = JSON.parse(JSON.stringify(p.enemy));
+      if (TB.sharedCard("targets", same.id)) same.edited = true;
+    } else state.targets.push({ id: newId("P"), name: name, squads: JSON.parse(JSON.stringify(p.enemy)) });
+    save(); render();
+  }
+
   function updateDerived() {
     if (current() !== "plan") return;
+    updateSquadName();
     var caps = TB.combinedCaps(state, state.plan), bon = TB.collectBonuses(state, state.plan), used = { leadership: 0, authority: 0, dominance: 0 };
     state.troops.forEach(function (t) {
       var m = TB.troopMultipliers(t, bon, state.plan.battle);
@@ -286,7 +352,7 @@
     var R = lastResult, P = R.P, c = R.current, st = c.stats, m = P.metric;
     var A0 = TB.squadsFor(P, c.x), sent = TB.sentTotal(A0, m);
     var idx = []; c.x.forEach(function (v, i) { if (v > 0) idx.push(i); });
-    var lostBy = {}; idx.forEach(function (i, k) { lostBy[i] = st.lostA[k]; });
+    var lostBy = {}, maxBy = {}; idx.forEach(function (i, k) { lostBy[i] = st.lostA[k]; maxBy[i] = st.maxA[k]; });
     var title = st.win >= 0.95 ? "Reliable win" : st.win >= 0.6 ? "Likely win, with real risk" : st.win > 0 ? "Risky: you lose more often than you'd like" : "No winning army found with these troops";
     var used = { leadership: 0, authority: 0, dominance: 0 };
     P.troops.forEach(function (t, i) { used[t.def.pool] += c.x[i] * (Number(t.def.cost) || 0); });
@@ -294,11 +360,11 @@
       var t = P.troops[i];
       return '<tr class="' + (c.x[i] ? "" : "zero") + '">' + td("Troop", esc(t.def.name)) +
         td("Send", '<input class="n" type="number" min="0" step="1" id="send-' + i + '" value="' + c.x[i] + '" aria-label="Send ' + esc(t.def.name) + '">') +
-        td("Available", fmt(t.avail), "num") + td("Expected lost", c.x[i] ? fmt(lostBy[i]) : "", "num") + "</tr>";
+        td("Available", fmt(t.avail), "num") + td("Expected lost", c.x[i] ? fmt(lostBy[i]) : "", "num") + td("Max lost", c.x[i] ? fmt(maxBy[i]) : "", "num") + "</tr>";
     }).join("");
     var alts = R.r.finalists.map(function (f, k) {
       return "<tr>" + td("Option", (k === 0 ? "Recommended" : f.label || "Option " + (k + 1))) + td("Win", pct(f.stats.win), "num") +
-        td("Avg losses", fmt(f.stats.lossMean), "num") + td("Rounds", f.stats.roundsMed, "num") +
+        td("Avg losses", fmt(f.stats.lossMean), "num") + td("Max losses", fmt(f.stats.lossMax), "num") + td("Rounds", f.stats.roundsMed, "num") +
         td("", '<button class="x" data-act="use-alt" data-k="' + k + '">Show</button>') + "</tr>";
     }).join("");
     el.innerHTML = (R.stale ? '<div class="banner">You changed inputs since this recommendation. Run it again to include them.</div>' : "") +
@@ -309,9 +375,10 @@
       '<div class="fig"><b>' + Math.round(100 * st.lossP10 / Math.max(1, sent)) + "–" + Math.round(100 * st.lossP90 / Math.max(1, sent)) + "%</b><span>losses, luckiest 10% to unluckiest 10%</span></div>" +
       '<div class="fig"><b>' + st.roundsMed + "</b><span>rounds (median)</span></div></div>" +
       '<p class="note">Uses ' + TB.POOLS.map(function (p) { return fmt(used[p[0]]) + " of " + fmt(P.caps[p[0]]) + " " + p[1].toLowerCase(); }).join(" · ") + ".</p>" +
-      '<div class="scroll"><table class="stack"><thead><tr><th>Troop</th><th>Send</th><th>Available</th><th>Expected lost</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      '<div class="scroll"><table class="stack"><thead><tr><th>Troop</th><th>Send</th><th>Available</th><th>Expected lost</th><th>Max lost</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      '<p class="note">Expected lost is the average over ' + fmt(st.trials) + ' simulated battles; Max lost is the most that troop lost in any one of them.</p>' +
       '<div class="row"><button data-act="resim">Simulate my edits</button><span class="note">Change any Send number, then simulate it.</span></div></div>' +
-      '<div class="grid2"><div class="card"><h2>Other armies checked</h2><div class="scroll"><table class="stack"><thead><tr><th>Option</th><th>Win</th><th>Avg losses</th><th>Rounds</th><th></th></tr></thead><tbody>' + alts + "</tbody></table></div>" +
+      '<div class="grid2"><div class="card"><h2>Other armies checked</h2><div class="scroll"><table class="stack"><thead><tr><th>Option</th><th>Win</th><th>Avg losses</th><th>Max losses</th><th>Rounds</th><th></th></tr></thead><tbody>' + alts + "</tbody></table></div>" +
       '<p class="note">' + fmt(R.r.evals) + " armies searched. Each option above was re-checked with the same simulated battles.</p></div>" +
       '<div class="card"><h2>A typical battle</h2><div class="row" style="margin-top:0"><label>Show ' +
       '<select id="logFirst">' + opts([["A", "I strike first"], ["D", "Enemy strikes first"]], "A") + '</select></label></div><p class="note">No double-damage luck. Enemy strikes are tinted.</p><ol class="log" id="log"></ol></div></div>';
@@ -378,7 +445,7 @@
     var known = knownWords();
     var tr = sortedIdx(state.troops, function (t) { return t.name; }).map(function (i) {
       var t = state.troops[i], b = "troops." + i;
-      return '<tr data-q="' + esc(searchText(t)) + '" title="' + esc(t.notes || "") + '">' + td("Name", inp(b + ".name", "w", "text", "Name") + cardBadge("troops", t)) +
+      return "<tr" + qAttr(t, searchText(t)) + ' title="' + esc(t.notes || "") + '">' + td("Name", inp(b + ".name", "w", "text", "Name", "Troop name") + cardBadge("troops", t)) +
         td("Type", esc([t.cat, t.tier].filter(Boolean).join(" "))) +
         td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
         td("Cost", inp(b + ".cost", "s", "number", "Cost")) + td("Pool", sel(b + ".pool", TB.POOLS, "Pool")) + td("Features", checkedInp(b + ".tags", "tags", "Features", known)) +
@@ -400,7 +467,7 @@
     var known = knownWords();
     var mo = sortedIdx(state.monsters, function (m) { return m.name; }).map(function (i) {
       var m = state.monsters[i], b = "monsters." + i;
-      return '<tr data-q="' + esc(searchText(m)) + '">' + td("Name", inp(b + ".name", "w", "text", "Name") + cardBadge("monsters", m)) +
+      return "<tr" + qAttr(m, searchText(m)) + ">" + td("Name", inp(b + ".name", "w", "text", "Name", "Monster name") + cardBadge("monsters", m)) +
         td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
         td("Features", checkedInp(b + ".tags", "tags", "Features", known)) + td("Strength against (%)", checkedInp(b + ".bonus", "bonus", "Strength against", known)) +
         td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) + td("", cardActions("monsters", b, m)) + "</tr>";
@@ -439,7 +506,7 @@
       '<p class="note">Everything you enter stays in this browser. Export a backup now and then on <a href="#data">Data &amp; calibration</a>.</p></div>' +
       '<div class="card"><h2>Reading the result</h2>' + li([
         "<b>Chance to win</b> comes first: the planner never trades win chance for fewer losses. Aim for a reliable win (95% or more).",
-        "<b>Average losses</b> is the typical outcome. <b>Luckiest 10% to unluckiest 10%</b> is the range to expect; plan for the high end when losses matter.",
+        "<b>Average losses</b> is the typical outcome. <b>Luckiest 10% to unluckiest 10%</b> is the range to expect; plan for the high end when losses matter. <b>Max lost</b> is the worst any one simulated battle went, for each troop and for each army checked.",
         "<b>Losses counted as</b> sets what \"fewest losses\" means: number of troops, their cost, or their health.",
         "<b>First strike</b>: leave it on coin flip unless you know who opens. When the enemy opens, losses land near the unlucky end.",
         "<b>Search effort</b>: Thorough tries more armies and simulates more battles. Use it for close or costly fights.",
@@ -453,7 +520,7 @@
         "<b>Use a comma between strength-against pairs</b>, for example <code>flying 20, melee 45</code>. Fields with a format problem show a warning underneath.",
         "<b>Tag special monsters.</b> Include <code>epic</code> for epic monsters so Epic Monster Hunter bonuses apply.",
         "<b>Enter current troop counts.</b> Losses from earlier battles change what you can send.",
-        "<b>Replay a battle</b> when a forecast was off. On <a href=\"#data\">Data &amp; calibration</a>, enter the army, the enemy, who went (leader, dragon, VIP) and what you lost: the planner replays it and shows where its numbers part from the report's. <b>Check one strike</b> then measures that troop."]) +
+        "<b>Replay a battle</b> when a forecast was off. On <a href=\"#data\">Data &amp; calibration</a>, enter the army, the enemy, who went (leader, dragon, VIP) and what you lost: the planner replays it and shows where its numbers part from the report's. Tick <b>Double</b> on any strike the report shows as double damage so the replay follows the real battle. <b>Check one strike</b> then measures that troop."]) +
       '<p class="note">Not modeled yet: walls and sieges, monster special abilities, battles against players, several captains together. Treat forecasts for those as rough.</p></div>' +
       '<div class="card" id="report"><h2>Report a problem</h2><p>Found a bug, or a forecast that doesn\'t match a battle report? Please do both:</p><ol class="help">' +
       '<li><a href="' + ISSUE_URL + '" target="_blank" rel="noopener"><b>Open an issue on GitHub</b></a> (free GitHub account needed). Describe the problem in detail and the steps to recreate it: which tab, which leader, dragon and boosts were ticked, the enemy, and any card you changed.</li>' +
@@ -482,7 +549,8 @@
   }
 
   /* ---------- replay a battle report ---------- */
-  var replayResult = null;   // last "Replay and check settings" run; cleared when its inputs change
+  var replayResult = null;   // last "Replay the battle" run; cleared when its inputs change
+  var replayLogOpen = false; // keep the strike list open after ticking a double-damage strike, until the next Replay press
   function viewReplay() {
     var R = state.replay;
     var troopOpts = state.troops.map(function (t) { return [t.id, t.name]; }), monOpts = state.monsters.map(function (m) { return [m.id, m.name]; });
@@ -517,8 +585,13 @@
       "<label>Result " + sel("replay.result", [["", "Not entered"], ["won", "I won"], ["lost", "I lost"]], "Result") + "</label>" +
       "<label>Troops I lost in total " + inp("replay.lost", "n", "number", "Troops lost in total") + "</label></div>" +
       '<p class="note">Sent is each squad\'s size at the start of the report. Enter the total lost, or the Lost column for every squad (more precise). ' +
-      "Replays assume no double-damage strikes; if the report shows one, expect a small difference.</p>" +
+      "If the report shows a double-damage strike, tick <b>Double</b> on that strike in the replay's strike list (its number in the report) so the replay follows the real battle." +
+ ' <span id="replayDoubles">' + doublesNote() + "</span></p>" +
       '<div class="row"><button data-act="replay-run">Replay the battle</button></div><div id="replayOut">' + replayHTML() + "</div></div>";
+  }
+  function doublesNote() {
+    var d = state.replay.doubles.slice().sort(function (a, b) { return a - b; });
+    return d.length ? "Double-damage strikes ticked: " + d.join(", ") + "." : "";
   }
   function replayHTML() {
     var res = replayResult; if (!res) return "";
@@ -528,7 +601,7 @@
     if (res.exact) head = '<div class="good-box"><b>The replay matches the report exactly.</b> The planner\'s bonuses and cards are right for this battle (' + esc(used) + ").</div>";
     else head = '<div class="banner"><b>The replay doesn\'t match the report' + (rep.total != null ? ": " + fmt(r.lost) + " lost in the replay, " + fmt(rep.total) + " in the report" : "") +
       (res.wrongResult ? (rep.total != null ? ", and" : ":") + " the replay " + (r.won ? "wins" : "loses") : "") + ".</b> " +
-      "Replayed with " + esc(used) + ". Since that is what the report shows, the difference is in a number: a bonus that is missing, entered twice or out of date (leader equipment, dragon, talents, Hall of Fame, research, boosts), a card's stats, or a double-damage strike in the report. " +
+      "Replayed with " + esc(used) + ". Since that is what the report shows, the difference is in a number: a bonus that is missing, entered twice or out of date (leader equipment, dragon, talents, Hall of Fame, research, boosts), a card's stats, or a double-damage strike in the report that isn't ticked below. " +
       'Compare the strike list below with the report: the first strike that differs shows which troop to look at, and <b>Check one strike</b> above measures it.</div>';
     var rows = TB.replayRows(state, state.replay).army;
     var squads = rows.map(function (row, i) {
@@ -538,13 +611,16 @@
     }).join("");
     var n = 0, log = r.log.map(function (e) {
       if (e.round) return '<li class="rnd"><span></span><span>Round ' + e.round + "</span></li>";
-      return '<li class="' + (e.side === "D" ? "d" : "") + '"><span>' + (++n) + ".</span><span>" + esc(e.s) + " (" + fmt(e.n) + ") → " + esc(e.t) + ": " + fmt(e.dealt) +
-        " damage, " + fmt(e.kills) + " killed" + (e.wiped ? ", squad wiped out" : "") + "</span></li>";
+      n++;
+      return '<li class="' + (e.side === "D" ? "d" : "") + '"><span>' + n + ".</span><span>" + esc(e.s) + " (" + fmt(e.n) + ") → " + esc(e.t) + ": " + fmt(e.dealt) +
+        (e.proc ? " double" : "") + " damage, " + fmt(e.kills) + " killed" + (e.wiped ? ", squad wiped out" : "") +
+        ' <label class="chk dbl"><input type="checkbox" data-act="replay-toggle-double" data-n="' + n + '"' + (e.proc ? " checked" : "") + ' aria-label="Strike ' + n + ' was double damage"> Double</label></span></li>';
     }).join("") + '<li class="rnd"><span></span><span>' + (r.won ? "You win" : "You lose") + "</span></li>";
     return head + "<h3>Losses by squad</h3>" +
       '<div class="scroll"><table class="stack"><thead><tr><th>Troop</th><th>Sent</th>' + (rep.anyPerSquad ? "<th>Report</th>" : "") + "<th>Replay</th>" + (rep.anyPerSquad ? "<th>Difference</th>" : "") +
       "</tr></thead><tbody>" + squads + "</tbody></table></div>" +
-      "<details" + (res.exact ? "" : " open") + "><summary>Strike by strike, to compare with the report</summary><ol class=\"log\">" + log + "</ol></details>";
+      "<details" + (res.exact && !replayLogOpen ? "" : " open") + "><summary>Strike by strike, to compare with the report</summary>" +
+      '<p class="note">Tick <b>Double</b> on each strike the report shows as double damage; the replay runs again from that strike on.</p><ol class="log">' + log + "</ol></details>";
   }
   function runReplay() {
     var R = state.replay, rows = TB.replayRows(state, R), rep = TB.reportLosses(state, R);
@@ -608,16 +684,14 @@
       case "del-confirm":
         if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = "Click again to remove"; return; }
         removeItem(path); break;
-      case "add-bonus": getPath(path).push({ label: "", target: "army", stat: "str", value: 0 }); break;
-      case "add-enemy": p.enemy.push({ monsterId: state.monsters[0] ? state.monsters[0].id : "", count: 0 }); break;
-      case "save-preset":
-        var name = ($("presetName").value || "").trim() || "Enemy " + (state.targets.length + 1);
-        state.targets.push({ id: newId("P"), name: name, squads: JSON.parse(JSON.stringify(p.enemy)) }); break;
+      case "add-bonus": addPinned(getPath(path), { label: "", target: "army", stat: "str", value: 0 }); break;
+      case "add-enemy": addPinned(p.enemy, { monsterId: state.monsters[0] ? state.monsters[0].id : "", count: 0 }, "monsterId"); break;
+      case "save-preset": savePreset(btn); return;
       case "add-leader":
         state.leaders.push({ id: newId("L"), name: btn.dataset.kind === "hero" ? "New hero" : "New captain", kind: btn.dataset.kind, caps: { leadership: 0, authority: 0, dominance: 0 }, bonuses: [] }); break;
       case "add-temp": state.temps.push({ id: newId("T"), name: "New boost", bonuses: [] }); break;
-      case "add-troop": state.troops.push({ id: newId("U"), name: "New troop", tier: "", cat: "custom", str: 0, hp: 0, cost: 1, pool: "leadership", tags: "", bonus: "", dbl: 0, pvp: 1, notes: "", src: "my card" }); break;
-      case "add-monster": state.monsters.push({ id: newId("M"), name: "New monster", str: 0, hp: 0, tags: "", bonus: "", dbl: 0, src: "my card" }); break;
+      case "add-troop": addPinned(state.troops, { id: newId("U"), name: "", tier: "", cat: "custom", str: 0, hp: 0, cost: 1, pool: "leadership", tags: "", bonus: "", dbl: 0, pvp: 1, notes: "", src: "my card" }, "name"); break;
+      case "add-monster": addPinned(state.monsters, { id: newId("M"), name: "", str: 0, hp: 0, tags: "", bonus: "", dbl: 0, src: "my card" }, "name"); break;
       case "copy-card": showCopy(cardJSON(getPath(path))); return;
       case "reset-card": var rc = parentOf(path); rc.arr[rc.idx] = JSON.parse(JSON.stringify(TB.sharedCard(btn.dataset.kind, rc.arr[rc.idx].id))); break;
       case "restore-cards": btn.dataset.kinds.split(",").forEach(function (k) { state.deleted[k] = {}; }); TB.syncCatalog(state); break;
@@ -629,9 +703,14 @@
       case "replay-from-plan-enemy": state.replay.enemy = JSON.parse(JSON.stringify(p.enemy)); replayResult = null; break;
       case "replay-from-plan-army": if (lastResult) state.replay.army = lastResult.P.troops.map(function (t, i) { return { troopId: t.def.id, n: lastResult.current.x[i], lost: "" }; })
         .filter(function (r) { return r.n > 0; }); replayResult = null; break;
-      case "replay-run": runReplay(); return;
+      case "replay-run": replayLogOpen = false; runReplay(); return;
       case "replay-toggle-leader": toggleIn(state.replay.leaderIds, btn.dataset.id, btn.checked); replayResult = null; break;
       case "replay-toggle-temp": toggleIn(state.replay.tempIds, btn.dataset.id, btn.checked); replayResult = null; break;
+      case "replay-toggle-double":
+        var dn = Number(btn.dataset.n), dl = state.replay.doubles, di = dl.indexOf(dn);
+        if (btn.checked && di < 0) dl.push(dn); else if (!btn.checked && di >= 0) dl.splice(di, 1);
+        save(); replayLogOpen = true; runReplay();
+        var dnote = $("replayDoubles"); if (dnote) dnote.textContent = doublesNote(); return;
       case "optimize": runOptimize(); return;
       case "cancel": if (running) running.cancel = true; return;
       case "resim": resim(); return;
@@ -778,6 +857,11 @@
       if (tg) { state.plan.enemy = JSON.parse(JSON.stringify(tg.squads)); markStale(); save(); render(); }
       return;
     }
+    if (t.id === "presetName") {
+      squadName = { text: t.value, auto: false };
+      var pb = document.querySelector('[data-act="save-preset"].armed'); if (pb) { pb.classList.remove("armed"); pb.textContent = "Save as a monster squad"; }
+      return;
+    }
     if (t.id === "logFirst") { drawLog(); return; }
     if (t.id && t.id.indexOf("cal-") === 0) { updateCal(); return; }
     if (t.id === "importFile" && e.type === "change" && t.files && t.files[0]) importData(t.files[0]);
@@ -793,6 +877,6 @@
     var b = e.target.closest("button[data-act]");
     if (b) act(b);
   });
-  window.addEventListener("hashchange", render);
+  window.addEventListener("hashchange", function () { pinned.clear(); render(); });
   render();
 })();

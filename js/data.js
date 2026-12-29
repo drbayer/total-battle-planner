@@ -23,7 +23,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
       counts: {},                        // troop id -> how many you have
       deleted: { troops: {}, monsters: {}, targets: {} },
       targets: [],
-      replay: { army: [], enemy: [], first: "A", lost: "", result: "", leaderIds: [], dragon: false, tempIds: [] },   // Data tab: a battle report to replay
+      replay: { army: [], enemy: [], first: "A", lost: "", result: "", leaderIds: [], dragon: false, tempIds: [], doubles: [] },   // Data tab: a battle report to replay
       plan: {
         leaderIds: ["L1"], dragon: false, tempIds: [], battle: "monster", first: "coin",
         metric: "cost", effort: "normal", enemy: [], exclude: {}, showAll: false
@@ -134,6 +134,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
     if (s.replay.dragon == null) s.replay.dragon = !!s.plan.dragon;
     if (!s.replay.tempIds) s.replay.tempIds = s.plan.tempIds.slice();
     if (s.replay.first !== "D") s.replay.first = "A";
+    if (!Array.isArray(s.replay.doubles)) s.replay.doubles = [];
     return TB.syncCatalog(s);
   };
   TB.STATE_VERSION = VERSION;

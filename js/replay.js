@@ -1,7 +1,8 @@
 /* Replay a real battle report with the leader, dragon and boosts it shows, and compare the losses.
    rep = { army: [{troopId, n, lost}], enemy: [{monsterId, count}], first: "A" | "D", lost: total or "", result: "won" | "lost" | "",
-           leaderIds, dragon, tempIds: what the report shows went into the battle (the Plan tab's settings when left out) }
-   Replays use no double-damage luck, the same as the Plan tab's battle log. */
+           leaderIds, dragon, tempIds: what the report shows went into the battle (the Plan tab's settings when left out),
+           doubles: strike numbers the report shows as double damage }
+   Only the strikes listed in doubles deal double damage; every other strike deals its normal amount. */
 var TB = typeof TB !== "undefined" ? TB : {};
 (function (TB) {
   "use strict";
@@ -23,8 +24,9 @@ var TB = typeof TB !== "undefined" ? TB : {};
     var bon = TB.collectBonuses(state, plan);
     var A = rows.army.map(function (r) { var t = byId(state.troops, r.troopId); return TB.makeSquad(t, r.n, "A", TB.troopMultipliers(t, bon, plan.battle)); });
     var D = rows.enemy.map(function (r) { return TB.makeSquad(byId(state.monsters, r.monsterId), r.count, "D"); });
-    var log = [];
-    TB.battle(A, D, settings.first, null, log);
+    var log = [], dbl = (rep.doubles || []).map(Number), k = 0;
+    /* TB.battle asks for one random number per strike and doubles when it is below the squad's chance: -Infinity always doubles. */
+    TB.battle(A, D, settings.first, function () { k++; return dbl.indexOf(k) >= 0 ? -Infinity : Infinity; }, log);
     var lostBy = A.map(function (s) { return s.n0 - TB.alive(s); });
     return {
       lostBy: lostBy, lost: lostBy.reduce(function (a, b) { return a + b; }, 0), log: log,

@@ -244,7 +244,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
   /* Monte Carlo. A0/D0 are squad templates. opts: {trials, first: "coin"|"A"|"D", seed, metric} */
   TB.runMany = function (A0, D0, opts) {
     var N = opts.trials || 500, rand = TB.rng(opts.seed || 12345), metric = opts.metric || "cost";
-    var wins = 0, losses = [], rounds = [], lostA = A0.map(function () { return 0; }), leftD = D0.map(function () { return 0; });
+    var wins = 0, losses = [], rounds = [], lostA = A0.map(function () { return 0; }), maxA = A0.map(function () { return 0; }), leftD = D0.map(function () { return 0; });
     var dPool0 = D0.reduce(function (t, s) { return t + s.n0 * s.hpU; }, 0), leftFrac = 0;
     for (var i = 0; i < N; i++) {
       var A = clone(A0), D = clone(D0);
@@ -253,7 +253,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
       var win = !D.some(function (s) { return alive(s) > 0; });
       if (win) wins++;
       losses.push(A.reduce(function (t, s) { return t + lossOf(s, metric); }, 0));
-      A.forEach(function (s, k) { lostA[k] += s.n0 - alive(s); });
+      A.forEach(function (s, k) { var d = s.n0 - alive(s); lostA[k] += d; if (d > maxA[k]) maxA[k] = d; });
       D.forEach(function (s, k) { leftD[k] += alive(s); });
       leftFrac += dPool0 ? D.reduce(function (t, s) { return t + pool(s); }, 0) / dPool0 : 0;
     }
@@ -263,9 +263,9 @@ var TB = typeof TB !== "undefined" ? TB : {};
     return {
       trials: N, win: wins / N,
       lossMean: losses.reduce(function (a, b) { return a + b; }, 0) / N,
-      lossMed: q(0.5), lossP10: q(0.1), lossP90: q(0.9),
+      lossMed: q(0.5), lossP10: q(0.1), lossP90: q(0.9), lossMax: sorted[N - 1],
       roundsMed: rounds[Math.floor(N / 2)],
-      lostA: lostA.map(function (x) { return x / N; }), leftD: leftD.map(function (x) { return x / N; }),
+      lostA: lostA.map(function (x) { return x / N; }), maxA: maxA, leftD: leftD.map(function (x) { return x / N; }),
       enemyLeft: leftFrac / N
     };
   };

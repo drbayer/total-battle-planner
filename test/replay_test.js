@@ -77,6 +77,8 @@ function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } 
   var r = TB.optimizeSync(TB.buildProblem(st, st.plan), { effort: "quick" });
   out("Optimizer, public data (3,000 leadership vs 2,000 Ghouls): win " + (r.best.stats.win * 100).toFixed(1) + "%");
   expect(r.best.stats.win > 0.99, "optimizer on public data");
+  var st0 = r.best.stats;
+  expect(st0.lossMax >= st0.lossMean && st0.maxA.length === st0.lostA.length && st0.maxA.every(function (m, i) { return m >= st0.lostA[i]; }), "max losses at least the average");
 })();
 
 // Replay a battle: uses exactly the leader, dragon and boosts ticked for the report, and compares the losses.
@@ -103,6 +105,16 @@ function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } 
   expect(r2.exact && r2.report.total === truth.lost, "per-squad losses");
   rep.army[0].lost = truth.lostBy[0] + 5;
   expect(TB.compareReplay(st, rep).diff === 5, "per-squad difference counted");
+  rep.army[0].lost = truth.lostBy[0];
+  var s0 = TB.compareReplay(st, rep).replay.log.filter(function (e) { return !e.round; });
+  var k = s0.findIndex(function (e) { return !e.wiped; }) + 1;   // a strike whose double isn't cut short by the target's health
+  rep.doubles = [k];
+  var sd = TB.compareReplay(st, rep).replay.log.filter(function (e) { return !e.round; });
+  if (!(sd[k - 1].proc && Math.abs(sd[k - 1].dealt - 2 * s0[k - 1].dealt) < 1 && sd.filter(function (e) { return e.proc; }).length === 1))
+    out("   strike " + k + ": " + JSON.stringify(s0[k - 1]) + " / " + JSON.stringify(sd[k - 1]) + ", doubled " + sd.filter(function (e) { return e.proc; }).length);
+  expect(sd[k - 1].proc && Math.abs(sd[k - 1].dealt - 2 * s0[k - 1].dealt) < 1 && sd.filter(function (e) { return e.proc; }).length === 1,
+    "a ticked double-damage strike doubles that strike only");
+  rep.doubles = [];
   out("Replay a battle: " + (ok ? "ok" : "problems above"));
 })();
 
