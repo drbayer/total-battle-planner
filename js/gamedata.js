@@ -9,7 +9,7 @@
  * yokai, yao, swarmmounted, swarmmelee, swarmflying, swarmranged. Give enemy monsters the same words as tags. */
 var TB = typeof TB !== "undefined" ? TB : {};
 TB.GAME = {
-  "updated": "2026-12-26",
+  "updated": "2026-12-28",
   "troops": [
     {"id": "spearman-i", "name": "Spearman I", "tier": "I", "cat": "guardsman", "str": 50, "hp": 150, "cost": 1, "pool": "leadership", "tags": "melee human guardsman", "bonus": "beast 80, mounted 39", "dbl": 0, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/guardsmen/"},
     {"id": "archer-i", "name": "Archer I", "tier": "I", "cat": "guardsman", "str": 50, "hp": 150, "cost": 1, "pool": "leadership", "tags": "ranged human guardsman", "bonus": "melee 52, flying 67", "dbl": 0, "pvp": 1, "notes": "", "src": "https://totalbattlewiki.com/troops/guardsmen/"},
@@ -218,26 +218,34 @@ TB.GAME = {
   ],
   "monsters": [
     {"id": "banshee-i", "name": "Banshee I", "str": 100, "hp": 300, "tags": "ranged undead", "bonus": "melee 45", "dbl": 0, "src": "in-game card"},
-    {"id": "cerberus", "name": "Cerberus", "str": 17000, "hp": 51000, "tags": "melee beast demon", "bonus": "elementals 50, ranged 65", "dbl": 0, "src": "in-game card"},
     {"id": "druid", "name": "Druid", "str": 900, "hp": 2700, "tags": "ranged elves", "bonus": "melee 25", "dbl": 0, "src": "in-game card"},
     {"id": "dwarf", "name": "Dwarf", "str": 28, "hp": 84, "tags": "melee elves", "bonus": "mounted 10", "dbl": 0, "src": "in-game card"},
     {"id": "fiend", "name": "Fiend", "str": 28, "hp": 84, "tags": "melee demon", "bonus": "mounted 15", "dbl": 0, "src": "in-game card"},
     {"id": "ghoul", "name": "Ghoul", "str": 28, "hp": 84, "tags": "melee beast undead", "bonus": "mounted 10", "dbl": 0, "src": "in-game card"},
     {"id": "magog", "name": "Magog", "str": 50, "hp": 150, "tags": "ranged demon", "bonus": "melee 30", "dbl": 0, "src": "in-game card"},
     {"id": "skeleton", "name": "Skeleton", "str": 56, "hp": 168, "tags": "melee cursed", "bonus": "mounted 15", "dbl": 0, "src": "in-game card"},
+    {"id": "witch-doctor-i", "name": "Witch Doctor I", "str": 150, "hp": 450, "tags": "ranged cursed", "bonus": "melee 25", "dbl": 0, "src": "in-game card"},
     {"id": "wolf-rider", "name": "Wolf Rider", "str": 150, "hp": 450, "tags": "mounted barbarian", "bonus": "ranged 60, siege 40", "dbl": 0, "src": "in-game card"},
     {"id": "axe-thrower-ii", "name": "Axe Thrower II", "str": 360, "hp": 1080, "tags": "ranged barbarian", "bonus": "flying 50, melee 45", "dbl": 0, "src": "in-game card"},
+    {"id": "deathhound-rider-ii", "name": "Deathhound Rider II", "str": 1100, "hp": 3300, "tags": "mounted undead", "bonus": "ranged 40", "dbl": 0, "src": "in-game card"},
     {"id": "horned-demon-ii", "name": "Horned Demon II", "str": 720, "hp": 2160, "tags": "melee demon", "bonus": "mounted 40", "dbl": 0, "src": "in-game card"},
     {"id": "jaguar-rider-ii", "name": "Jaguar Rider II", "str": 270, "hp": 810, "tags": "mounted cursed", "bonus": "ranged 30", "dbl": 0, "src": "in-game card"},
     {"id": "necromancer-ii", "name": "Necromancer II", "str": 720, "hp": 2160, "tags": "ranged undead", "bonus": "melee 50", "dbl": 0, "src": "in-game card"},
+    {"id": "cerberus", "name": "Cerberus IV", "str": 17000, "hp": 51000, "tags": "melee beast demon", "bonus": "elementals 50, ranged 65", "dbl": 0, "src": "in-game card"},
     {"id": "dark-rider-iv", "name": "Dark Rider IV", "str": 5800, "hp": 17400, "tags": "mounted undead", "bonus": "ranged 50", "dbl": 0, "src": "in-game card"},
+    {"id": "pegasus-rider-iv", "name": "Pegasus Rider IV", "str": 8200, "hp": 24600, "tags": "flying elves", "bonus": "dragons 50, melee 60", "dbl": 0, "src": "in-game card"},
     {"id": "vampire-iv", "name": "Vampire IV", "str": 9900, "hp": 29700, "tags": "flying beast cursed", "bonus": "elementals 40, melee 60", "dbl": 0, "src": "in-game card"}
   ],
   "squads": [
     {"id": "common-barbarian-17", "name": "Common Barbarian 17", "squads": [{"monsterId": "wolf-rider", "count": 2700}, {"monsterId": "axe-thrower-ii", "count": 2700}]},
+    {"id": "common-cursed-14", "name": "Common Cursed 14", "squads": [{"monsterId": "witch-doctor-i", "count": 1200}, {"monsterId": "jaguar-rider-ii", "count": 1500}]},
     {"id": "common-elf-18", "name": "Common Elf 18", "squads": [{"monsterId": "dwarf", "count": 20000}, {"monsterId": "druid", "count": 1500}]},
+    {"id": "common-inferno-15", "name": "Common Inferno 15", "squads": [{"monsterId": "fiend", "count": 9400}, {"monsterId": "horned-demon-ii", "count": 850}]},
+    {"id": "common-undead-16", "name": "Common Undead 16", "squads": [{"monsterId": "banshee-i", "count": 2900}, {"monsterId": "deathhound-rider-ii", "count": 620}]},
     {"id": "rare-cursed-14", "name": "Rare Cursed 14", "squads": [{"monsterId": "skeleton", "count": 7600}, {"monsterId": "vampire-iv", "count": 57}, {"monsterId": "jaguar-rider-ii", "count": 1600}]},
-    {"id": "rare-infernal-15", "name": "Rare Infernal 15", "squads": [{"monsterId": "fiend", "count": 23000}, {"monsterId": "horned-demon-ii", "count": 880}, {"monsterId": "cerberus", "count": 50}]},
+    {"id": "rare-elf-14", "name": "Rare Elf 14", "squads": [{"monsterId": "dwarf", "count": 12000}, {"monsterId": "druid", "count": 380}, {"monsterId": "pegasus-rider-iv", "count": 56}]},
+    {"id": "rare-inferno-13", "name": "Rare Inferno 13", "squads": [{"monsterId": "fiend", "count": 8300}, {"monsterId": "magog", "count": 4600}, {"monsterId": "cerberus", "count": 18}]},
+    {"id": "rare-infernal-15", "name": "Rare Inferno 15", "squads": [{"monsterId": "fiend", "count": 23000}, {"monsterId": "horned-demon-ii", "count": 880}, {"monsterId": "cerberus", "count": 50}]},
     {"id": "rare-undead-13", "name": "Rare Undead 13", "squads": [{"monsterId": "ghoul", "count": 10000}, {"monsterId": "necromancer-ii", "count": 390}, {"monsterId": "dark-rider-iv", "count": 65}]},
     {"id": "rare-undead-16", "name": "Rare Undead 16", "squads": [{"monsterId": "banshee-i", "count": 7100}, {"monsterId": "necromancer-ii", "count": 990}, {"monsterId": "dark-rider-iv", "count": 160}]}
   ]
