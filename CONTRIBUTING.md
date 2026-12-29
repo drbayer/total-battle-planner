@@ -53,3 +53,9 @@ Your backup file (Data & calibration > Export backup file) helps with troublesho
 if you're happy for it to be public: it holds your leaders, bonuses, troop counts and monster squads. Otherwise
 Bogenbroom may ask you to send it privately when you DM.
 
+## Commit messages
+
+Start commit messages with a [Conventional Commits](https://www.conventionalcommits.org) type, because the
+deploy uses them to pick the next version: `feat: …` for a new feature (minor), `fix: …` for a fix (patch), and
+`!` after the type (`feat!: …`) or a `BREAKING CHANGE:` line for changes that stop older saved data or backups
+from loading (major). See "Versioning" in the README.

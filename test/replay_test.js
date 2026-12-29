@@ -4,12 +4,12 @@
 var out = typeof print === "function" ? print : console.log;
 if (typeof require === "function") {
   var fs = require("fs"), vm = require("vm");
-  ["js/sim.js", "js/gamedata.js", "js/local-seed.js", "js/data.js", "js/optimizer.js", "js/replay.js"].forEach(function (f) {
+  ["js/version.js", "js/sim.js", "js/gamedata.js", "js/local-seed.js", "js/data.js", "js/optimizer.js", "js/replay.js"].forEach(function (f) {
     if (f === "js/local-seed.js" && !fs.existsSync(f)) return;
     vm.runInThisContext(fs.readFileSync(f, "utf8"), { filename: f });
   });
 } else {
-  load("js/sim.js"); load("js/gamedata.js");
+  load("js/version.js"); load("js/sim.js"); load("js/gamedata.js");
   try { load("js/local-seed.js"); } catch (e) { /* personal file is optional */ }
   load("js/data.js"); load("js/optimizer.js"); load("js/replay.js");
 }
@@ -17,9 +17,12 @@ var ok = true;
 // Every script the page loads must parse; js/app.js needs a browser to run, so it is only parsed, not run.
 (function () {
   var read = typeof require === "function" ? function (f) { return require("fs").readFileSync(f, "utf8"); } : readFile;
-  var files = ["js/sim.js", "js/gamedata.js", "js/data.js", "js/optimizer.js", "js/replay.js", "js/app.js"], bad = [];
+  var files = ["js/version.js", "js/sim.js", "js/gamedata.js", "js/data.js", "js/optimizer.js", "js/replay.js", "js/app.js"], bad = [];
   files.forEach(function (f) { try { new Function(read(f)); } catch (e) { bad.push(f + ": " + e.message); } });
   out("Page scripts parse: " + (bad.length ? bad.join("; ") : "all " + files.length + " ok"));
+  var vok = /^(\d+\.\d+\.\d+|dev)$/.test(TB.VERSION || "");   // "dev" in the repo; the deploy stamps x.y.z
+  out("Version: " + (TB.VERSION || "missing") + (vok ? "" : " (should be dev or x.y.z)"));
+  if (!vok) ok = false;
   if (bad.length) ok = false;
 })();
 function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } }

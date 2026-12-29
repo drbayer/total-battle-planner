@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # to push the version tag (vX.Y.Z) and create its release; the workflow never commits
 
 concurrency:
   group: deploy
@@ -23,6 +23,18 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 0   # full history and tags, to work out the next version
+
+    # Next version from the commit messages since the last vX.Y.Z tag: feat -> minor, "!" or BREAKING CHANGE -> major,
+    # anything else -> patch. See tools/next_version.sh.
+    - name: Work out the version
+      id: version
+      run: |
+        v=$(bash tools/next_version.sh)
+        echo "version=$v" >> "$GITHUB_OUTPUT"
+        if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+        echo "Version $v"
 
     - name: Run tests
       run: node test/replay_test.js
@@ -33,9 +45,12 @@ jobs:
         mkdir -p _site/js
         cp index.html 404.html 403.html favicon.ico _site/
         cp -R css _site/
-        cp js/sim.js js/gamedata.js js/data.js js/optimizer.js js/replay.js js/app.js _site/js/
+        cp js/version.js js/sim.js js/gamedata.js js/data.js js/optimizer.js js/replay.js js/app.js _site/js/
         # index.html loads an optional personal seed; serve an empty one so the request doesn't 404.
         echo '/* No personal seed on the hosted site: each visitor'"'"'s data stays in their own browser. */' > _site/js/local-seed.js
+        # Stamp the version into the deployed copy only; the repo's js/version.js keeps its "dev" placeholder.
+        sed -i 's/TB.VERSION = "[^"]*"/TB.VERSION = "${{ steps.version.outputs.version }}"/' _site/js/version.js
+        grep -q 'TB.VERSION = "${{ steps.version.outputs.version }}"' _site/js/version.js
 
     - name: Configure AWS credentials
       uses: aws-actions/configure-aws-credentials@v4
@@ -54,7 +69,20 @@ jobs:
           --distribution-id ${{ env.CLOUDFRONT_DISTRIBUTION_ID }} \
           --paths "/*"
 
+    # Only after a successful deploy, so a failed run never uses up a version number.
+    - name: Tag the release
+      if: steps.version.outputs.new == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        V: ${{ steps.version.outputs.version }}
+      run: |
+        prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)
+        git tag "v$V"
+        git push origin "v$V"
+        { echo "Deployed to https://${{ env.S3_BUCKET }}"; echo; git log --no-merges --format='- %s' ${prev:+"$prev"..}HEAD; } > notes.md
+        gh release create "v$V" --title "Version $V" --notes-file notes.md
+
     - name: Deploy status
       run: |
-        echo "✅ Site deployed to https://${{ env.S3_BUCKET }} (also https://tb.eternalstench.net)"
+        echo "✅ Version ${{ steps.version.outputs.version }} deployed to https://${{ env.S3_BUCKET }} (also https://tb.eternalstench.net)"
         echo "🔄 CloudFront cache invalidated"

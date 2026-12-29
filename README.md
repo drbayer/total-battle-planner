@@ -71,6 +71,24 @@ Pushes to `main` deploy to https://totalbattle.eternalstench.net (also https://t
 `totalbattle.eternalstench.net` S3 bucket and invalidates the CloudFront cache. It needs three repository secrets:
 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (for the dedicated deploy user) and `CLOUDFRONT_DISTRIBUTION_ID`.
 
+## Versioning
+
+The page header shows the deployed version, following [semantic versioning](https://semver.org). Each deploy
+works out the next version from the commit messages since the last `vX.Y.Z` tag
+([Conventional Commits](https://www.conventionalcommits.org)):
+
+| Commit message | Bump | Example |
+|---|---|---|
+| `feat!: …`, `fix!: …` (any type with `!`), or a `BREAKING CHANGE:` line in the body | major | saved data or backups from older versions no longer load |
+| `feat: …` or `feat(scope): …` | minor | `feat(replay): tick double-damage strikes` |
+| anything else: `fix: …`, `docs: …`, or no prefix at all | patch | `fix: squad name clears when counts change` |
+
+The biggest bump among those commits wins. The workflow stamps the number into the deployed copy of
+`js/version.js` (the repo's copy stays `"dev"`, so a local copy shows "Version dev"), and only after a successful
+deploy tags the commit `vX.Y.Z` and creates a GitHub release listing the commits. It never commits to `main`.
+With no tag yet, the first deploy is `1.0.0`; re-running a deploy with no new commits keeps the version.
+Preview the next version locally with `bash tools/next_version.sh` (after `git fetch --tags`).
+
 ## Using it
 
 1. **Leaders, dragon & bonuses**: enter each hero and captain once: leadership, authority and dominance caps,
@@ -130,11 +148,13 @@ tick **Double** on each strike the report shows as double damage, and the replay
 ## Files
 
 - `index.html`, `css/style.css`, `favicon.ico`, `404.html`, `403.html`: page
+- `js/version.js`: the version shown in the page header; the deploy fills it in (see Versioning)
 - `js/sim.js`: combat engine and bonus math
 - `js/optimizer.js`: army search
 - `js/replay.js`: replays a battle report and compares it with the report's losses
 - `js/gamedata.js`: shared troop and monster cards (see CONTRIBUTING.md)
 - `js/data.js`: starting state, loading and upgrading saved data
+- `tools/next_version.sh`: works out the next version for the deploy (see Versioning)
 - `tools/merge_gamedata.py`: merges exported monsters and squads into `js/gamedata.js`
 - `js/local-seed.example.js`: format of the optional personal `js/local-seed.js`
 - `js/app.js`: page logic and saving

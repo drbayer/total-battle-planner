@@ -878,5 +878,6 @@
     if (b) act(b);
   });
   window.addEventListener("hashchange", function () { pinned.clear(); render(); });
+  $("version").textContent = "Version " + (TB.VERSION || "unknown");
   render();
 })();
