@@ -27,16 +27,22 @@ var ok = true;
 })();
 function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } }
 
-// Shared cards: unique ids, sane numbers, no personal fields.
+// Shared cards: ids unique within each list, sane numbers, no personal fields. Troops and monsters are separate
+// lists, so a troop you can hire and an enemy monster of the same name (Bull Rider V) may share an id.
 (function () {
-  var ids = {}, bad = 0;
-  TB.GAME.troops.concat(TB.GAME.monsters).forEach(function (c) {
-    if (ids[c.id] || !(c.str > 0) || !(c.hp > 0) || "available" in c || "count" in c) bad++;
-    ids[c.id] = true;
+  var ids = { troops: {}, monsters: {}, squads: {} }, bad = 0;
+  function flag(what) { bad++; out("   bad " + what); }
+  ["troops", "monsters"].forEach(function (kind) {
+    TB.GAME[kind].forEach(function (c) {
+      if (ids[kind][c.id]) flag(kind + " id used twice: " + c.id);
+      if (!(c.str > 0) || !(c.hp > 0) || "available" in c || "count" in c) flag(kind + " card: " + c.id);
+      ids[kind][c.id] = true;
+    });
   });
   (TB.GAME.squads || []).forEach(function (q) {
-    if (ids["squad:" + q.id] || !q.squads.length || q.squads.some(function (e) { return !ids[e.monsterId] || !(e.count > 0); })) bad++;
-    ids["squad:" + q.id] = true;
+    if (ids.squads[q.id]) flag("squad id used twice: " + q.id);
+    if (!q.squads.length || q.squads.some(function (e) { return !ids.monsters[e.monsterId] || !(e.count > 0); })) flag("squad: " + q.id);
+    ids.squads[q.id] = true;
   });
   out("Shared cards: " + TB.GAME.troops.length + " troops, " + TB.GAME.monsters.length + " monsters, " + (TB.GAME.squads || []).length + " squads" + (bad ? ", " + bad + " bad" : ", all valid"));
   expect(!bad, "shared cards");
@@ -119,6 +125,29 @@ function expect(cond, msg) { if (!cond) { out("   FAIL: " + msg); ok = false; } 
     "a ticked double-damage strike doubles that strike only");
   rep.doubles = [];
   out("Replay a battle: " + (ok ? "ok" : "problems above"));
+})();
+
+// Initiative: higher initiative strikes first each round; siege engines get +5 when the enemy has walls.
+(function () {
+  function card(kind, id) { return TB.GAME[kind].filter(function (c) { return c.id === id; })[0]; }
+  function strikes(A, D, first) {
+    var log = []; TB.battle(A.map(function (x) { return TB.makeSquad(x[0], x[1], "A"); }), D.map(function (x) { return TB.makeSquad(x[0], x[1], "D"); }), first, null, log);
+    return log.filter(function (e) { return !e.round; });
+  }
+  var cat = card("troops", "catapult-i"), sp = card("troops", "spearman-iii"), walls = card("monsters", "citadel-walls-v"), ghoul = card("monsters", "ghoul");
+  expect(cat && cat.initSiege === 5 && walls && TB.parseTags(walls.tags).has("fortification"), "catapult and walls cards for the initiative test");
+  var siege = strikes([[sp, 3000], [cat, 400]], [[walls, 50], [ghoul, 2000]], "D");
+  expect(siege[0].s === cat.name, "in a siege the catapult (initiative 15) strikes first, even when the enemy wins the coin flip");
+  var siegeA = strikes([[sp, 3000], [cat, 400]], [[walls, 50], [ghoul, 2000]], "A");
+  expect(siege[1].side === "D" && siegeA[0].s === cat.name && siegeA[1].side === "A", "after it, the coin flip decides who opens among the initiative-10 squads");
+  var field = strikes([[sp, 3000], [cat, 400]], [[ghoul, 2000]], "D");
+  expect(field[0].side === "D", "no walls: no siege bonus, the coin flip decides");
+  var fast = Object.assign({}, ghoul, { id: "fast", name: "Fast ghoul", init: 12 });
+  var f = strikes([[sp, 3000]], [[fast, 500], [ghoul, 2000]], "A");
+  expect(f[0].s === "Fast ghoul" && f[1].side === "A", "a monster with initiative 12 strikes before the coin-flip winner, then the coin flip applies");
+  var flat = strikes([[sp, 3000]], [[Object.assign({}, ghoul, { init: 10 }), 2000]], "A");
+  expect(flat[0].side === "A", "equal initiative: unchanged");
+  out("Initiative: " + (ok ? "ok" : "problems above"));
 })();
 
 if (!TB.LOCAL_SEED) out("Battle report replays: skipped (they need your personal js/local-seed.js)");

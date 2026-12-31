@@ -22,7 +22,7 @@ ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
 SPECIAL = ["fortification", "epic", "contract", "frozen", "forest", "beastman", "pumpkin", "yokai", "yao",
            "swarmmounted", "swarmmelee", "swarmflying", "swarmranged"]
 SYN = {"guardsmen": "guardsman", "specialists": "specialist", "engineers": "engineer", "corps": "", "units": "", "unit": "", "and": ""}
-MONSTER_FIELDS = ["id", "name", "str", "hp", "tags", "bonus", "dbl", "src"]
+MONSTER_FIELDS = ["id", "name", "str", "hp", "tags", "bonus", "dbl", "init", "src"]
 
 
 def tier(name):

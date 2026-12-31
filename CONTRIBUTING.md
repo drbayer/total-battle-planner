@@ -25,6 +25,8 @@ file. Attach it to an issue, or merge it yourself with `python3 tools/merge_game
 | `tags` | Feature words: `melee ranged mounted flying siege scout`, race (`human beast giant elemental dragon demon undead cursed elves barbarian`) and class (`guardsman specialist engineer`). |
 | `bonus` | "Strength against" lines: a feature word and a number, with a comma between pairs, e.g. `beast 180, mounted 88`. |
 | `dbl` | Chance to deal double damage, in %. |
+| `init` | Initiative, when it isn't the usual 10: each round, squads with higher initiative strike first. Leave it out for 10. |
+| `initSiege` | Troops only: extra initiative in a siege, when the enemy army has walls (`fortification`). 5 for catapults and other siege engines whose card says "Initiative in a siege +5". |
 | `pvp` | Strength multiplier in battles against players (2 when the card says strength is doubled against players). |
 | `notes`, `src` | Free text and where the numbers came from. |
 

@@ -123,6 +123,10 @@ Fitted to two real battle reports, which replay strike for strike (`./test/run_t
 - **Only whole units die**; leftover damage stays on the squad.
 - **Turn order**: sides alternate; each side strikes with its strongest squad that hasn't struck this
   round. Equal initiative means a coin flip for round 1.
+- **Initiative**: each card has an initiative (10 for most units). Each round, squads with higher initiative
+  strike before any with lower initiative; within equal initiative the turn order above applies. In a siege
+  (the enemy has walls, a squad tagged `fortification`) siege engines add their siege bonus (+5 for catapults
+  and the like), so they strike first. Not yet checked against a siege battle report.
 - **Targeting**: each squad hits the enemy squad it can deal the most damage to (bonus included,
   capped by that squad's health); ties go to the enemy squad that threatens it most.
 

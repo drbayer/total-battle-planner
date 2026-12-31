@@ -11,6 +11,11 @@
  *               (alive x strength x multiplier) that has not struck yet this round. When one side has
  *               no strikers left the other side finishes the round. Round 1 opener is a coin flip at
  *               equal initiative; later rounds open with the side that did not strike last.
+ *   initiative: card initiative (10 for most units) plus the card's siege bonus when the enemy army has
+ *               walls (a squad tagged "fortification"): catapults and other siege engines get +5. Each
+ *               round, squads with higher initiative strike before any squad with lower initiative; within
+ *               equal initiative the order above applies, and round 1's coin flip decides the first tier
+ *               where both sides have squads. Not yet checked against a siege battle report.
  *   targeting : the enemy squad that takes the most damage (bonus included, cap applied);
  *               ties go to the enemy squad that would hurt the striker most.
  *   bonuses   : every percentage bonus (hero, captain, dragon, talents, Hall of Fame, research, VIP...)
@@ -152,6 +157,12 @@ var TB = typeof TB !== "undefined" ? TB : {};
     return { smult: s, hmult: h, dbl: d };
   };
 
+  /* Card initiative: 10 unless the card says otherwise. */
+  TB.INITIATIVE = 10;
+  TB.initiativeOf = function (def) { return def.init === "" || def.init == null || isNaN(Number(def.init)) ? TB.INITIATIVE : Number(def.init); };
+  /* An army fights a siege when the other side has walls. */
+  TB.hasWalls = function (squads) { return squads.some(function (s) { return s.tags.has("fortification") && s.n0 > 0; }); };
+
   /* A fighting squad. mult = {smult, hmult, dbl}; enemy monsters use mult 1. */
   TB.makeSquad = function (def, n, side, mult) {
     mult = mult || { smult: 1, hmult: 1, dbl: (Number(def.dbl) || 0) / 100 };
@@ -159,6 +170,7 @@ var TB = typeof TB !== "undefined" ? TB : {};
       id: def.id, name: def.name || "?", side: side, n0: Math.max(0, Math.floor(Number(n) || 0)),
       str: Number(def.str) || 0, hpU: (Number(def.hp) || 1) * mult.hmult, sm: mult.smult, dbl: mult.dbl,
       cost: Number(def.cost) || 0, pool: def.pool || "leadership",
+      init: TB.initiativeOf(def), initSiege: Number(def.initSiege) || 0,
       tags: TB.parseTags(def.tags), bonus: TB.parseBonus(def.bonus), dmg: 0
     };
   };
@@ -190,20 +202,31 @@ var TB = typeof TB !== "undefined" ? TB : {};
   TB.battle = function (A, D, first, rand, log) {
     var rnd = 0, last = null;
     function any(x) { for (var i = 0; i < x.length; i++) if (alive(x[i]) > 0) return true; return false; }
+    /* Initiative for this battle: card value, plus the siege bonus when the other side has walls. */
+    var siegeA = TB.hasWalls(D), siegeD = TB.hasWalls(A), flat = true, ini0 = null;
+    A.forEach(function (s) { s.ini = (s.init == null ? TB.INITIATIVE : s.init) + (siegeA ? s.initSiege || 0 : 0); });
+    D.forEach(function (s) { s.ini = (s.init == null ? TB.INITIATIVE : s.init) + (siegeD ? s.initSiege || 0 : 0); });
+    A.concat(D).forEach(function (s) { if (ini0 === null) ini0 = s.ini; else if (s.ini !== ini0) flat = false; });
+    function topTier(q, top) { return flat ? q : q.filter(function (s) { return s.ini === top; }); }
     while (any(A) && any(D) && rnd < 80) {
       rnd++;
       var qa = A.filter(function (s) { return alive(s) > 0; }), qd = D.filter(function (s) { return alive(s) > 0; });
-      var turn = rnd === 1 ? first : (last === "A" ? "D" : "A");
+      var turn = rnd === 1 ? first : (last === "A" ? "D" : "A"), coinPending = rnd === 1;
       if (log) log.push({ round: rnd });
       for (;;) {
         qa = qa.filter(function (s) { return alive(s) > 0; });
         qd = qd.filter(function (s) { return alive(s) > 0; });
         if (!(qa.length || qd.length) || !any(A) || !any(D)) break;
-        var useA = (turn === "A" && qa.length > 0) || qd.length === 0;
-        var q = useA ? qa : qd, foes = useA ? D : A, side = useA ? "A" : "D";
+        /* Only the squads with the highest initiative left this round may strike now. */
+        var top = -Infinity;
+        if (!flat) qa.concat(qd).forEach(function (s) { if (s.ini > top) top = s.ini; });
+        var ta = topTier(qa, top), td = topTier(qd, top);
+        if (ta.length && td.length && coinPending) { turn = first; coinPending = false; }
+        var useA = (turn === "A" && ta.length > 0) || td.length === 0;
+        var q = useA ? ta : td, foes = useA ? D : A, side = useA ? "A" : "D";
         var s = q[0];
         for (var i = 1; i < q.length; i++) if (power(q[i]) > power(s)) s = q[i];
-        q.splice(q.indexOf(s), 1);
+        (useA ? qa : qd).splice((useA ? qa : qd).indexOf(s), 1);
         turn = side === "A" ? "D" : "A";
         var t = choose(s, foes);
         var proc = rand ? rand() < s.dbl : false;

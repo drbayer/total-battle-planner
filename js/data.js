@@ -49,6 +49,11 @@ var TB = typeof TB !== "undefined" ? TB : {};
         out.push(m && m.edited ? m : copy(c));
       });
       (s[kind] || []).forEach(function (c) { if (!shared[c.id]) out.push(c); });
+      /* Initiative fields, so the tables show them: 10 unless the card says otherwise; siege bonus 0. */
+      if (kind !== "targets") out.forEach(function (c) {
+        if (c.init === undefined || c.init === null) c.init = TB.INITIATIVE || 10;
+        if (kind === "troops" && (c.initSiege === undefined || c.initSiege === null)) c.initSiege = 0;
+      });
       s[kind] = out;
     });
     return s;

@@ -116,16 +116,30 @@
   /* Indexes of arr in display order (tier, then name); the indexes keep edit paths pointing at the right item. */
   /* Rows added on this visit to the tab stay at the end, next to their Add button, until you leave the tab; then they sort in. */
   var pinned = new Set();
-  function sortedIdx(arr, nameOf) {
-    var idx = arr.map(function (x, i) { return i; });
-    return idx.filter(function (i) { return !pinned.has(arr[i]); }).sort(function (i, j) { return cmpTierName(nameOf(arr[i]), nameOf(arr[j])); })
+  function sortedIdx(arr, nameOf, cmp) {
+    var idx = arr.map(function (x, i) { return i; }), c = cmp || cmpTierName;
+    return idx.filter(function (i) { return !pinned.has(arr[i]); }).sort(function (i, j) { return c(nameOf(arr[i]), nameOf(arr[j])); })
       .concat(idx.filter(function (i) { return pinned.has(arr[i]); }));
   }
   /* The filter hides rows by their data-q text; a row being filled in has none, so it never vanishes while you type. */
   function qAttr(item, text) { return pinned.has(item) ? "" : ' data-q="' + esc(text) + '"'; }
-  /* Adds a row, pins it at the end and, after the page redraws, puts the cursor in its first field. */
+  /* Marks a pinned row with its path, so it can sort in once it is filled in (see the focusout handler). */
+  function pinAttr(item, path) { return pinned.has(item) ? ' data-pin="' + esc(path) + '"' : ""; }
+  /* A new row is complete once its key fields are filled in. */
+  function rowComplete(x) {
+    if ("str" in x && "hp" in x) return !!String(x.name || "").trim() && Number(x.str) > 0 && Number(x.hp) > 0;   // troop or monster card
+    if ("monsterId" in x) return !!x.monsterId && Number(x.count) > 0;                                            // enemy row
+    if ("label" in x) return !!String(x.label || "").trim() && Number(x.value) !== 0;                              // bonus row
+    return true;
+  }
+  /* Before a button redraws the page: complete rows the cursor isn't in sort into place. */
+  function unpinComplete() {
+    pinned.forEach(function (x) { if (rowComplete(x)) pinned.delete(x); });
+  }
+  /* Adds a row, pins it at the end and, after the page redraws, puts the cursor in its first field. path is the
+     list's saved path (e.g. "monsters"), used to find the field's id. */
   var focusNew = null;
-  function addPinned(arr, item, field) { arr.push(item); pinned.add(item); focusNew = field ? { arr: arr, item: item, field: field } : null; }
+  function addPinned(arr, item, field, path) { arr.push(item); pinned.add(item); focusNew = field ? { arr: arr, item: item, field: field, path: path } : null; }
   function monsterName(id) { var m = monsterById(id); return m ? m.name : "?"; }
   /* Drop-downs are alphabetical. */
   function opts(list, cur) { return list.slice().sort(function (a, b) { return cmpText(a[1], b[1]); }).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
@@ -197,7 +211,7 @@
     var rows = sortedIdx(list, function (b) { return b.label || ""; }).map(function (i) {
       var b = list[i], p = path + "." + i, dup = isAccountCopy(path, b);
       if (dup) copies++;
-      return '<tr class="' + (dup ? "dup" : "") + '">' + td("Source", inp(p + ".label", "t", "text", "Source") + (dup ? ' <span class="pill warn">also account-wide</span>' : "")) + td("Applies to", sel(p + ".target", TB.TARGETS, "Applies to")) +
+      return '<tr class="' + (dup ? "dup" : "") + '"' + pinAttr(b, p) + ">" + td("Source", inp(p + ".label", "t", "text", "Source") + (dup ? ' <span class="pill warn">also account-wide</span>' : "")) + td("Applies to", sel(p + ".target", TB.TARGETS, "Applies to")) +
         td("Stat", sel(p + ".stat", TB.STATS, "Stat")) + td("%", inp(p + ".value", "s", "number", "Percent")) + td("", delBtn(p)) + "</tr>";
     }).join("");
     var warn = copies ? '<div class="banner">' + copies + (copies > 1 ? " rows here match" : " row here matches") +
@@ -218,16 +232,14 @@
     Object.keys(filters).forEach(applyFilter);
     alignHeads();
     if (focusNew) {
-      var fi = focusNew.arr.indexOf(focusNew.item), path = fi >= 0 && pathOf(focusNew.arr), f = path && $(idOf(path + "." + fi + "." + focusNew.field));
+      var fi = focusNew.arr.indexOf(focusNew.item), f = fi >= 0 && $(idOf(focusNew.path + "." + fi + "." + focusNew.field));
       focusNew = null;
-      if (f) { f.focus(); f.scrollIntoView({ block: "center" }); }
+      if (f) {
+        f.focus(); f.scrollIntoView({ block: "center" });
+        // Some browsers (Safari) settle focus after the click handler returns: put it back on the new field if it moved.
+        setTimeout(function () { if (f.isConnected && document.activeElement !== f) f.focus({ preventScroll: true }); }, 0);
+      }
     }
-  }
-  function pathOf(arr) {
-    if (arr === state.monsters) return "monsters";
-    if (arr === state.troops) return "troops";
-    if (arr === state.plan.enemy) return "plan.enemy";
-    return null;
   }
 
   function viewPlan() {
@@ -243,7 +255,7 @@
     var monOpts = state.monsters.map(function (m) { return [m.id, m.name]; });
     var enemyRows = sortedIdx(p.enemy, function (r) { return monsterName(r.monsterId); }).map(function (i) {
       var b = "plan.enemy." + i;
-      return "<tr>" + td("Monster", sel(b + ".monsterId", monOpts, "Monster")) + td("Count", inp(b + ".count", "n", "number", "Count")) + td("", delBtn(b)) + "</tr>";
+      return "<tr" + pinAttr(p.enemy[i], b) + ">" + td("Monster", sel(b + ".monsterId", monOpts, "Monster")) + td("Count", inp(b + ".count", "n", "number", "Count")) + td("", delBtn(b)) + "</tr>";
     }).join("");
     var match = matchSquad(p.enemy);
     syncSquadName(match);
@@ -255,7 +267,7 @@
       return '<tr class="' + (ex ? "zero" : "") + '" data-q="' + esc(searchText(t)) + '">' + td("Troop", esc(t.name) + ' <span class="pill">' + esc(t.pool) + " " + esc(t.cost) + "</span>") +
         td("Available", inp("counts." + t.id, "n", "number", "Available " + t.name)) +
         td("Use", '<input type="checkbox" id="use-' + esc(t.id) + '" data-act="toggle-exclude" data-id="' + esc(t.id) + '"' + (ex ? "" : " checked") + ' aria-label="Use ' + esc(t.name) + '">') +
-        td("Str ×", '<span id="ms-' + esc(t.id) + '"></span>', "num") + td("HP ×", '<span id="mh-' + esc(t.id) + '"></span>', "num") + td("Double %", '<span id="md-' + esc(t.id) + '"></span>', "num") + "</tr>";
+        td("Str ×", '<span id="ms-' + esc(t.id) + '"></span>', "num") + td("HP ×", '<span id="mh-' + esc(t.id) + '"></span>', "num") + td("Double %", '<span id="md-' + esc(t.id) + '"></span>', "num") + td("Initiative", '<span id="mi-' + esc(t.id) + '"></span>', "num") + "</tr>";
     }).join("");
     return '<div class="grid2"><div class="card"><h2>Who leads</h2><div class="checks">' + leaders + "</div>" +
       '<p class="note">Usually one leader. Tick several only when sending more than one captain: their caps and bonuses are added together, which hasn\'t been checked against a report yet.</p>' +
@@ -269,11 +281,12 @@
       '<p class="note">The name shows when the enemy matches a saved monster squad. Change the monsters and it clears; type a name to save them as a new squad.</p>' +
       '<div class="row"><label>Battle ' + sel("plan.battle", [["monster", "Against monsters"], ["player", "Against a player"]], "Battle type") + "</label>" +
       "<label>First strike " + sel("plan.first", [["coin", "Coin flip (equal initiative)"], ["A", "Me"], ["D", "Enemy"]], "First strike") + "</label></div>" +
+      '<p class="note" id="siegeNote"></p>' +
       '<p class="note">New monster? Add its card on the <a href="#monsters">Monsters</a> tab first.</p></div></div>' +
       '<div class="card"><h2>Your troops <small id="troopSum"></small></h2>' +
       '<div class="row" style="margin-top:0"><label class="chk"><input type="checkbox" id="f-plan-showAll" data-bind="plan.showAll" data-bool="1" data-rerender="1"' + (p.showAll ? " checked" : "") + "> Show every troop type (" + state.troops.length + "), not just the " + owned + " you have</label>" +
       filterBox("planTroops", "Filter, e.g. spearman, mercenary, VII") + "</div>" +
-      '<div class="scroll"><table class="stack" id="planTroops"><thead><tr><th>Troop</th><th>Available</th><th>Use</th><th>Str ×</th><th>HP ×</th><th>Double %</th></tr></thead><tbody>' +
+      '<div class="scroll"><table class="stack" id="planTroops"><thead><tr><th>Troop</th><th>Available</th><th>Use</th><th>Str ×</th><th>HP ×</th><th>Double %</th><th>Initiative</th></tr></thead><tbody>' +
       (troopRows || '<tr><td colspan="6" class="note">Tick "Show every troop type" and enter how many of each you have.</td></tr>') +
       '</tbody></table></div><p class="note">Enter how many of each troop you have now; these counts stay in this browser and are never shared. Str × and HP × are the total multipliers from the leaders and boosts ticked above. Card stats live on the <a href="#troops">Troops</a> tab.</p></div>' +
       '<div class="card"><div class="row" style="margin-top:0"><button class="go" id="optBtn" data-act="optimize">Recommend an army</button>' +
@@ -324,13 +337,23 @@
     save(); render();
   }
 
+  /* The Plan tab's enemy includes walls (a monster tagged "fortification"), so the attack is a siege. */
+  function enemyHasWalls() {
+    return state.plan.enemy.some(function (e) {
+      var m = state.monsters.filter(function (x) { return x.id === e.monsterId; })[0];
+      return m && Number(e.count) > 0 && TB.parseTags(m.tags).has("fortification");
+    });
+  }
   function updateDerived() {
     if (current() !== "plan") return;
     updateSquadName();
     var caps = TB.combinedCaps(state, state.plan), bon = TB.collectBonuses(state, state.plan), used = { leadership: 0, authority: 0, dominance: 0 };
+    var siege = enemyHasWalls(), sn = $("siegeNote");
+    if (sn) sn.innerHTML = siege ? "<b>Siege:</b> the enemy has walls, so siege engines get their extra initiative (catapults +5) and strike first each round." : "";
     state.troops.forEach(function (t) {
       var m = TB.troopMultipliers(t, bon, state.plan.battle);
-      var s = $("ms-" + t.id), h = $("mh-" + t.id), d = $("md-" + t.id);
+      var s = $("ms-" + t.id), h = $("mh-" + t.id), d = $("md-" + t.id), ii = $("mi-" + t.id);
+      if (ii) ii.textContent = TB.initiativeOf(t) + (siege ? Number(t.initSiege) || 0 : 0);
       if (s) s.textContent = m.smult.toFixed(3);
       if (h) h.textContent = m.hmult.toFixed(3);
       if (d) d.textContent = (m.dbl * 100).toFixed(1);
@@ -445,32 +468,33 @@
     var known = knownWords();
     var tr = sortedIdx(state.troops, function (t) { return t.name; }).map(function (i) {
       var t = state.troops[i], b = "troops." + i;
-      return "<tr" + qAttr(t, searchText(t)) + ' title="' + esc(t.notes || "") + '">' + td("Name", inp(b + ".name", "w", "text", "Name", "Troop name") + cardBadge("troops", t)) +
+      return "<tr" + qAttr(t, searchText(t)) + pinAttr(t, b) + ' title="' + esc(t.notes || "") + '">' + td("Name", inp(b + ".name", "w", "text", "Name", "Troop name") + cardBadge("troops", t)) +
         td("Type", esc([t.cat, t.tier].filter(Boolean).join(" "))) +
         td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
         td("Cost", inp(b + ".cost", "s", "number", "Cost")) + td("Pool", sel(b + ".pool", TB.POOLS, "Pool")) + td("Features", checkedInp(b + ".tags", "tags", "Features", known)) +
         td("Strength against (%)", checkedInp(b + ".bonus", "bonus", "Strength against", known)) + td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) +
+        td("Initiative", inp(b + ".init", "s", "number", "Initiative")) + td("Siege initiative +", inp(b + ".initSiege", "s", "number", "Extra initiative in a siege")) +
         td("× vs players", inp(b + ".pvp", "s", "number", "Strength multiplier against players")) +
         td("You have", inp("counts." + t.id, "n", "number", "How many you have")) + td("", cardActions("troops", b, t)) + "</tr>";
     }).join("");
     return '<div id="copyBox"></div><div id="fmtSummary" data-kind="troops">' + formatSummary("troops", known) + '</div><div class="card"><h2>Troops you can own <small>' + state.troops.length + "</small></h2>" +
       '<p class="note">Cards come from the shared list (<a href="https://totalbattlewiki.com/troops/" target="_blank" rel="noopener">Total Battle wiki</a>, checked against in-game cards where we had them). ' +
       'If your in-game card differs, edit it here: your change is kept and marked <span class="pill">changed</span>. Features are the card\'s feature words (for example <code>melee guardsman human</code>); ' +
-      'Strength against lists the card\'s bonus lines as a feature word and a number, <b>with a comma between each pair</b> (for example <code>beast 180, mounted 88</code>); × vs players is 2 for units whose strength doubles against players. Hover a row for notes. Sorted by tier, then name.</p>' +
+      'Strength against lists the card\'s bonus lines as a feature word and a number, <b>with a comma between each pair</b> (for example <code>beast 180, mounted 88</code>); × vs players is 2 for units whose strength doubles against players. Initiative is 10 for most units; units with higher initiative strike first each round. Siege initiative + is added when the enemy has walls (catapults and other siege engines: +5). Hover a row for notes. Sorted by tier, then name.</p>' +
       '<div class="row" style="margin-top:0">' + filterBox("troopTable", "Filter, e.g. rider, specialist, mercenary VII") + "</div>" +
-      '<div class="scroll"><table class="stack" id="troopTable"><thead><tr><th>Name</th><th>Type</th><th>Str</th><th>HP</th><th>Cost</th><th>Pool</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th>× vs players</th><th>You have</th><th></th></tr></thead><tbody>' + tr + "</tbody></table></div>" +
+      '<div class="scroll"><table class="stack" id="troopTable"><thead><tr><th>Name</th><th>Type</th><th>Str</th><th>HP</th><th>Cost</th><th>Pool</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th>Initiative</th><th>Siege initiative +</th><th>× vs players</th><th>You have</th><th></th></tr></thead><tbody>' + tr + "</tbody></table></div>" +
       '<div class="row"><button data-act="add-troop">Add troop</button>' + restoreButton(["troops"], "card") + "</div>" +
       '<p class="note">Want a troop card added to the shared list for everyone? Press Copy card and paste it into an issue on the project\'s GitHub page (see CONTRIBUTING.md). Copy card never includes how many you have.</p></div>';
   }
 
   function viewMonsters() {
     var known = knownWords();
-    var mo = sortedIdx(state.monsters, function (m) { return m.name; }).map(function (i) {
+    var mo = sortedIdx(state.monsters, function (m) { return m.name; }, cmpText).map(function (i) {
       var m = state.monsters[i], b = "monsters." + i;
-      return "<tr" + qAttr(m, searchText(m)) + ">" + td("Name", inp(b + ".name", "w", "text", "Name", "Monster name") + cardBadge("monsters", m)) +
+      return "<tr" + qAttr(m, searchText(m)) + pinAttr(m, b) + ">" + td("Name", inp(b + ".name", "w", "text", "Name", "Monster name") + cardBadge("monsters", m)) +
         td("Str", inp(b + ".str", "s", "number", "Strength")) + td("HP", inp(b + ".hp", "s", "number", "Health")) +
         td("Features", checkedInp(b + ".tags", "tags", "Features", known)) + td("Strength against (%)", checkedInp(b + ".bonus", "bonus", "Strength against", known)) +
-        td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) + td("", cardActions("monsters", b, m)) + "</tr>";
+        td("Double %", inp(b + ".dbl", "s", "number", "Double damage chance")) + td("Initiative", inp(b + ".init", "s", "number", "Initiative")) + td("", cardActions("monsters", b, m)) + "</tr>";
     }).join("");
     var tg = sortedIdx(state.targets, function (t) { return t.name; }).map(function (i) {
       var t = state.targets[i], b = "targets." + i;
@@ -482,9 +506,9 @@
           delBtn(b, "Remove", true)) + "</tr>";
     }).join("");
     return '<div id="copyBox"></div><div id="fmtSummary" data-kind="monsters">' + formatSummary("monsters", known) + "</div>" +
-      '<div class="card"><h2>Enemy monsters <small>' + state.monsters.length + "</small></h2><p class=\"note\">Card stats for the monsters you fight. Use the monster's feature words, such as <code>mounted undead</code>, and its strength against lines as a feature word and a number with a comma between each pair, such as <code>ranged 60, siege 40</code>. Include <code>epic</code> for epic monsters so the Epic Monster Hunter bonus applies (other special words: see CONTRIBUTING.md). Sorted by tier, then name.</p>" +
+      '<div class="card"><h2>Enemy monsters <small>' + state.monsters.length + "</small></h2><p class=\"note\">Card stats for the monsters you fight. Use the monster's feature words, such as <code>mounted undead</code>, and its strength against lines as a feature word and a number with a comma between each pair, such as <code>ranged 60, siege 40</code>. Include <code>epic</code> for epic monsters so the Epic Monster Hunter bonus applies (other special words: see CONTRIBUTING.md). Sorted by name.</p>" +
       '<div class="row" style="margin-top:0">' + filterBox("monsterTable", "Filter, e.g. undead, ranged") + "</div>" +
-      '<div class="scroll"><table class="stack" id="monsterTable"><thead><tr><th>Name</th><th>Str</th><th>HP</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th></th></tr></thead><tbody>' + mo + "</tbody></table></div>" +
+      '<div class="scroll"><table class="stack" id="monsterTable"><thead><tr><th>Name</th><th>Str</th><th>HP</th><th>Features</th><th>Strength against (%)</th><th>Double %</th><th>Initiative</th><th></th></tr></thead><tbody>' + mo + "</tbody></table></div>" +
       '<div class="row"><button data-act="add-monster">Add monster</button>' + restoreButton(["monsters", "targets"], "item") + "</div></div>" +
       '<div class="card"><h2>Monster squads <small>' + state.targets.length + '</small></h2><p class="note">Enemies you can load on the Plan attack tab. Save one there with "Save as a monster squad".</p>' +
       '<div class="scroll"><table class="stack" id="squadTable"><thead><tr><th>Name</th><th>Monsters</th><th></th></tr></thead><tbody>' +
@@ -544,6 +568,7 @@
       "<p><b>Damage</b> = alive units × card strength × (strength multiplier + the card's matching \"strength against\" %). A double-damage proc doubles it. Every bonus (leader, dragon, talents, Hall of Fame, research, VIP) adds into the multiplier: 1 + total % ÷ 100.</p>" +
       "<p><b>Damage stops at the squad it hits</b>; extra is lost. <b>Only whole units die</b>: leftover damage stays on the squad and counts toward the next kill.</p>" +
       "<p><b>Turn order:</b> sides take turns, each striking with its strongest squad that hasn't struck this round. With equal initiative a coin flip decides round 1; later rounds open with the side that didn't strike last.</p>" +
+      "<p><b>Initiative:</b> each card has an initiative, 10 for most units. Each round, squads with higher initiative strike before any with lower initiative, then the turn order above applies. When the enemy has walls (a siege), catapults and other siege engines get +5 initiative, so they strike first.</p>" +
       "<p><b>Targeting:</b> each squad hits the enemy squad it can deal the most damage to (bonus included, capped by that squad's health). Ties go to the enemy squad that threatens it most.</p>" +
       '<p class="note">Checked against real battle reports, which replay strike for strike when the inputs match the battle (run test/run_tests.sh). Not yet checked: walls and sieges, flying units, monster special abilities, battles against players, several captains together.</p></div>';
   }
@@ -676,6 +701,7 @@
   function act(btn) {
     var a = btn.dataset.act, path = btn.dataset.path;
     var p = state.plan;
+    if (btn.tagName === "BUTTON") unpinComplete();
     switch (a) {
       case "toggle-leader": toggleIn(p.leaderIds, btn.dataset.id, btn.checked); break;
       case "toggle-temp": toggleIn(p.tempIds, btn.dataset.id, btn.checked); break;
@@ -684,14 +710,14 @@
       case "del-confirm":
         if (!btn.classList.contains("armed")) { btn.classList.add("armed"); btn.textContent = "Click again to remove"; return; }
         removeItem(path); break;
-      case "add-bonus": addPinned(getPath(path), { label: "", target: "army", stat: "str", value: 0 }); break;
-      case "add-enemy": addPinned(p.enemy, { monsterId: state.monsters[0] ? state.monsters[0].id : "", count: 0 }, "monsterId"); break;
+      case "add-bonus": addPinned(getPath(path), { label: "", target: "army", stat: "str", value: 0 }, "label", path); break;
+      case "add-enemy": addPinned(p.enemy, { monsterId: state.monsters[0] ? state.monsters[0].id : "", count: 0 }, "monsterId", "plan.enemy"); break;
       case "save-preset": savePreset(btn); return;
       case "add-leader":
         state.leaders.push({ id: newId("L"), name: btn.dataset.kind === "hero" ? "New hero" : "New captain", kind: btn.dataset.kind, caps: { leadership: 0, authority: 0, dominance: 0 }, bonuses: [] }); break;
       case "add-temp": state.temps.push({ id: newId("T"), name: "New boost", bonuses: [] }); break;
-      case "add-troop": addPinned(state.troops, { id: newId("U"), name: "", tier: "", cat: "custom", str: 0, hp: 0, cost: 1, pool: "leadership", tags: "", bonus: "", dbl: 0, pvp: 1, notes: "", src: "my card" }, "name"); break;
-      case "add-monster": addPinned(state.monsters, { id: newId("M"), name: "", str: 0, hp: 0, tags: "", bonus: "", dbl: 0, src: "my card" }, "name"); break;
+      case "add-troop": addPinned(state.troops, { id: newId("U"), name: "", tier: "", cat: "custom", str: 0, hp: 0, cost: 1, pool: "leadership", tags: "", bonus: "", dbl: 0, init: TB.INITIATIVE, initSiege: 0, pvp: 1, notes: "", src: "my card" }, "name", "troops"); break;
+      case "add-monster": addPinned(state.monsters, { id: newId("M"), name: "", str: 0, hp: 0, tags: "", bonus: "", dbl: 0, init: TB.INITIATIVE, src: "my card" }, "name", "monsters"); break;
       case "copy-card": showCopy(cardJSON(getPath(path))); return;
       case "reset-card": var rc = parentOf(path); rc.arr[rc.idx] = JSON.parse(JSON.stringify(TB.sharedCard(btn.dataset.kind, rc.arr[rc.idx].id))); break;
       case "restore-cards": btn.dataset.kinds.split(",").forEach(function (k) { state.deleted[k] = {}; }); TB.syncCatalog(state); break;
@@ -803,7 +829,8 @@
       var id = m.id;
       if (!TB.sharedCard("monsters", m.id)) { id = slug(m.name); var n = 2, base = id; while (taken[id]) id = base + "-" + n++; taken[id] = true; }
       remap[m.id] = id;
-      return { id: id, name: m.name, str: Number(m.str) || 0, hp: Number(m.hp) || 0, tags: m.tags || "", bonus: m.bonus || "", dbl: Number(m.dbl) || 0, src: m.src && m.src !== "my card" ? m.src : "in-game card" };
+      return { id: id, name: m.name, str: Number(m.str) || 0, hp: Number(m.hp) || 0, tags: m.tags || "", bonus: m.bonus || "", dbl: Number(m.dbl) || 0,
+        init: TB.initiativeOf(m) === TB.INITIATIVE ? undefined : TB.initiativeOf(m), src: m.src && m.src !== "my card" ? m.src : "in-game card" };
     }).sort(function (a, b) { return cmpTierName(a.name, b.name); });
     var squads = state.targets.filter(function (t) { return !TB.sharedCard("targets", t.id) || t.edited; }).map(function (t) {
       return { id: TB.sharedCard("targets", t.id) ? t.id : slug(t.name), name: t.name,
@@ -878,6 +905,28 @@
     if (b) act(b);
   });
   window.addEventListener("hashchange", function () { pinned.clear(); render(); });
+  /* Leaving a filled-in new row for another field sorts it into place and keeps the cursor where it went. Field ids
+     follow each item's position in the saved list, not on screen, so the same id finds the same field after the redraw.
+     Moving to a button is left alone (redrawing now would swallow the click); the button's own redraw sorts it in.
+     So is focus going nowhere: Safari and Firefox on a Mac don't focus a button when it is clicked, so the page body
+     gets focus on mouse-down, and a redraw then would replace the button before the click lands. */
+  document.addEventListener("focusout", function (e) {
+    var tr = e.target.closest && e.target.closest("tr[data-pin]");
+    if (!tr) return;
+    setTimeout(function () {
+      var a = document.activeElement;
+      if (!tr.isConnected || tr.contains(a) || !a || a === document.body || a.tagName === "BUTTON") return;
+      var item = getPath(tr.dataset.pin);
+      if (!item || !pinned.has(item) || !rowComplete(item)) return;
+      pinned.delete(item);
+      var id = a && a.id, pos = a && typeof a.selectionStart === "number" ? a.selectionStart : null;
+      var sy = window.scrollY;
+      render();
+      window.scrollTo(0, sy);
+      var f = id && $(id);
+      if (f) { f.focus({ preventScroll: true }); if (pos != null) try { f.setSelectionRange(pos, pos); } catch (x) { /* number fields */ } }
+    }, 0);
+  });
   $("version").textContent = "Version " + (TB.VERSION || "unknown");
   render();
 })();
